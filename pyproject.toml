@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aerial-vlm"
+version = "0.1.0"
+description = "QLoRA fine-tuning of Qwen2-VL-2B-Instruct on VisDrone with 4-bit benchmarking and slice bias checks."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.7",
+    "pillow>=10.0",
+    "numpy>=1.26",
+]
+
+[project.optional-dependencies]
+ml = [
+    "torch>=2.3",
+    "transformers>=4.46",
+    "peft>=0.13",
+    "bitsandbytes>=0.44",
+    "accelerate>=0.34",
+    "qwen-vl-utils>=0.0.8",
+]
+dev = [
+    "pytest>=8.0",
+    "nbformat>=5.9",
+]
+
+[tool.setuptools.packages.find]
+include = ["aerial_vlm*"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
