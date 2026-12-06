@@ -1,0 +1,59 @@
+[
+  {
+    "image_name": "0000242_00843_d_0000004.jpg",
+    "slice": "bright_sparse",
+    "gt": {
+      "people": 0,
+      "vehicles": 2,
+      "two_wheelers": 0,
+      "total_objects": 2
+    },
+    "valid_json": true,
+    "pred": {
+      "people_count": 0,
+      "vehicle_count": 4,
+      "two_wheeler_count": 0,
+      "total_objects": 4,
+      "lighting": "darker"
+    },
+    "raw_text": "{\"people_count\":0,\"vehicle_count\":4,\"two_wheeler_count\":0,\"total_objects\":4,\"lighting\":\"darker\"}"
+  },
+  {
+    "image_name": "0000291_03401_d_0000885.jpg",
+    "slice": "bright_crowded",
+    "gt": {
+      "people": 126,
+      "vehicles": 28,
+      "two_wheelers": 33,
+      "total_objects": 187
+    },
+    "valid_json": true,
+    "pred": {
+      "people_count": 53,
+      "vehicle_count": 15,
+      "two_wheeler_count": 23,
+      "total_objects": 91,
+      "lighting": "bright"
+    },
+    "raw_text": "{\"people_count\":53,\"vehicle_count\":15,\"two_wheeler_count\":23,\"total_objects\":91,\"lighting\":\"bright\"}"
+  },
+  {
+    "image_name": "0000327_04001_d_0000731.jpg",
+    "slice": "darker_crowded",
+    "gt": {
+      "people": 53,
+      "vehicles": 58,
+      "two_wheelers": 25,
+      "total_objects": 136
+    },
+    "valid_json": true,
+    "pred": {
+      "people_count": 33,
+      "vehicle_count": 40,
+      "two_wheeler_count": 1,
+      "total_objects": 44,
+      "lighting": "darker"
+    },
+    "raw_text": "{\"people_count\":33,\"vehicle_count\":40,\"two_wheeler_count\":1,\"total_objects\":44,\"lighting\":\"darker\"}"
+  }
+]

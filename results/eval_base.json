@@ -1,0 +1,669 @@
+{
+  "summary": {
+    "model": "Qwen/Qwen2-VL-2B-Instruct (Base 4-bit)",
+    "overall": {
+      "images": 36,
+      "valid_json_count": 3,
+      "invalid_json_count": 33,
+      "valid_json_rate_pct": 8.33,
+      "invalid_json_rate_pct": 91.67,
+      "total_mae": 38.67,
+      "people_mae": 17.67,
+      "vehicle_mae": 6.0,
+      "two_wheeler_mae": 15.0,
+      "mean_relative_error_pct": 51.34,
+      "signed_bias": -38.67,
+      "p50_latency_ms": 4020.04,
+      "p95_latency_ms": 4852.92
+    },
+    "by_slice": {
+      "bright_sparse": {
+        "images": 9,
+        "valid_json_count": 2,
+        "invalid_json_count": 7,
+        "valid_json_rate_pct": 22.22,
+        "invalid_json_rate_pct": 77.78,
+        "total_mae": 1.5,
+        "people_mae": 0.5,
+        "vehicle_mae": 1.0,
+        "two_wheeler_mae": 0.0,
+        "mean_relative_error_pct": 37.5,
+        "signed_bias": -1.5,
+        "p50_latency_ms": 4225.3,
+        "p95_latency_ms": 6229.53
+      },
+      "bright_crowded": {
+        "images": 9,
+        "valid_json_count": 0,
+        "invalid_json_count": 9,
+        "valid_json_rate_pct": 0.0,
+        "invalid_json_rate_pct": 100.0,
+        "total_mae": null,
+        "people_mae": null,
+        "vehicle_mae": null,
+        "two_wheeler_mae": null,
+        "mean_relative_error_pct": null,
+        "signed_bias": null,
+        "p50_latency_ms": 4023.51,
+        "p95_latency_ms": 4543.31
+      },
+      "darker_sparse": {
+        "images": 9,
+        "valid_json_count": 0,
+        "invalid_json_count": 9,
+        "valid_json_rate_pct": 0.0,
+        "invalid_json_rate_pct": 100.0,
+        "total_mae": null,
+        "people_mae": null,
+        "vehicle_mae": null,
+        "two_wheeler_mae": null,
+        "mean_relative_error_pct": null,
+        "signed_bias": null,
+        "p50_latency_ms": 3994.93,
+        "p95_latency_ms": 4849.83
+      },
+      "darker_crowded": {
+        "images": 9,
+        "valid_json_count": 1,
+        "invalid_json_count": 8,
+        "valid_json_rate_pct": 11.11,
+        "invalid_json_rate_pct": 88.89,
+        "total_mae": 113.0,
+        "people_mae": 52.0,
+        "vehicle_mae": 16.0,
+        "two_wheeler_mae": 45.0,
+        "mean_relative_error_pct": 79.02,
+        "signed_bias": -113.0,
+        "p50_latency_ms": 3984.94,
+        "p95_latency_ms": 4759.83
+      }
+    }
+  },
+  "results": [
+    {
+      "image_name": "0000242_00843_d_0000004.jpg",
+      "slice": "bright_sparse",
+      "brightness": 122.75,
+      "gt": {
+        "people": 0,
+        "vehicles": 2,
+        "two_wheelers": 0,
+        "total_objects": 2
+      },
+      "latency_ms": 7239.57,
+      "raw_text": "```json\n{\n  \"total_objects\": 4,\n  \"two_wheeler_count\": 0,\n  \"vehicle_count\": 3,\n  \"people_count\": 0,\n  \"total_objects\": 4,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"total_obj...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000103_03349_d_0000031.jpg",
+      "slice": "bright_sparse",
+      "brightness": 126.9,
+      "gt": {
+        "people": 1,
+        "vehicles": 3,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 3698.62,
+      "raw_text": "{\n  \"people_count\": 1,\n  \"vehicle_count\": 1,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 2,\n  \"lighting\": \"bright\"\n}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 1,
+        "vehicle_count": 1,
+        "two_wheeler_count": 0,
+        "total_objects": 2,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 2,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 2,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": -2,
+        "rel_err_pct": 50.0
+      }
+    },
+    {
+      "image_name": "0000103_04122_d_0000033.jpg",
+      "slice": "bright_sparse",
+      "brightness": 119.37,
+      "gt": {
+        "people": 4,
+        "vehicles": 0,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 3937.08,
+      "raw_text": "{\n  \"people_count\": 3,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 3,\n  \"lighting\": \"bright\"\n}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 3,
+        "vehicle_count": 0,
+        "two_wheeler_count": 0,
+        "total_objects": 3,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 1,
+        "abs_err_people": 1,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": -1,
+        "rel_err_pct": 25.0
+      }
+    },
+    {
+      "image_name": "0000283_01001_d_0000679.jpg",
+      "slice": "bright_sparse",
+      "brightness": 183.07,
+      "gt": {
+        "people": 0,
+        "vehicles": 4,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 4306.71,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000276_05201_d_0000533.jpg",
+      "slice": "bright_sparse",
+      "brightness": 135.26,
+      "gt": {
+        "people": 0,
+        "vehicles": 6,
+        "two_wheelers": 0,
+        "total_objects": 6
+      },
+      "latency_ms": 4016.57,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000283_00401_d_0000676.jpg",
+      "slice": "bright_sparse",
+      "brightness": 182.01,
+      "gt": {
+        "people": 2,
+        "vehicles": 4,
+        "two_wheelers": 0,
+        "total_objects": 6
+      },
+      "latency_ms": 4225.3,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000276_05001_d_0000532.jpg",
+      "slice": "bright_sparse",
+      "brightness": 137.89,
+      "gt": {
+        "people": 0,
+        "vehicles": 7,
+        "two_wheelers": 0,
+        "total_objects": 7
+      },
+      "latency_ms": 4408.94,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000026_00000_d_0000024.jpg",
+      "slice": "bright_sparse",
+      "brightness": 123.4,
+      "gt": {
+        "people": 1,
+        "vehicles": 7,
+        "two_wheelers": 0,
+        "total_objects": 8
+      },
+      "latency_ms": 3951.36,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000283_00801_d_0000678.jpg",
+      "slice": "bright_sparse",
+      "brightness": 184.05,
+      "gt": {
+        "people": 0,
+        "vehicles": 8,
+        "two_wheelers": 0,
+        "total_objects": 8
+      },
+      "latency_ms": 4714.46,
+      "raw_text": "```json\n{\n  \"total_objects\": 0,\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"total_obj...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000291_03401_d_0000885.jpg",
+      "slice": "bright_crowded",
+      "brightness": 124.19,
+      "gt": {
+        "people": 126,
+        "vehicles": 28,
+        "two_wheelers": 33,
+        "total_objects": 187
+      },
+      "latency_ms": 4546.47,
+      "raw_text": "```json\n{\n  \"people_count\": 10,\n  \"vehicle_count\": 5,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 10,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000295_01400_d_0000028.jpg",
+      "slice": "bright_crowded",
+      "brightness": 130.65,
+      "gt": {
+        "people": 91,
+        "vehicles": 88,
+        "two_wheelers": 10,
+        "total_objects": 189
+      },
+      "latency_ms": 3909.6,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000291_03801_d_0000887.jpg",
+      "slice": "bright_crowded",
+      "brightness": 134.19,
+      "gt": {
+        "people": 150,
+        "vehicles": 11,
+        "two_wheelers": 30,
+        "total_objects": 191
+      },
+      "latency_ms": 4331.26,
+      "raw_text": "```json\n{\n  \"people_count\": 100,\n  \"vehicle_count\": 10,\n  \"two_wheeler_count\": 10,\n  \"total_objects\": 110,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000295_02200_d_0000032.jpg",
+      "slice": "bright_crowded",
+      "brightness": 125.11,
+      "gt": {
+        "people": 65,
+        "vehicles": 96,
+        "two_wheelers": 32,
+        "total_objects": 193
+      },
+      "latency_ms": 4526.89,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000295_01200_d_0000027.jpg",
+      "slice": "bright_crowded",
+      "brightness": 138.48,
+      "gt": {
+        "people": 112,
+        "vehicles": 74,
+        "two_wheelers": 14,
+        "total_objects": 200
+      },
+      "latency_ms": 3934.9,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000291_01201_d_0000874.jpg",
+      "slice": "bright_crowded",
+      "brightness": 125.12,
+      "gt": {
+        "people": 114,
+        "vehicles": 58,
+        "two_wheelers": 40,
+        "total_objects": 212
+      },
+      "latency_ms": 4023.51,
+      "raw_text": "```json\n{\n  \"people_count\": 10,\n  \"vehicle_count\": 10,\n  \"two_wheeler_count\": 1,\n  \"total_objects\": 11,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000295_01000_d_0000026.jpg",
+      "slice": "bright_crowded",
+      "brightness": 137.77,
+      "gt": {
+        "people": 105,
+        "vehicles": 114,
+        "two_wheelers": 32,
+        "total_objects": 251
+      },
+      "latency_ms": 4538.58,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000295_01800_d_0000030.jpg",
+      "slice": "bright_crowded",
+      "brightness": 123.56,
+      "gt": {
+        "people": 116,
+        "vehicles": 153,
+        "two_wheelers": 37,
+        "total_objects": 306
+      },
+      "latency_ms": 3951.49,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000295_02400_d_0000033.jpg",
+      "slice": "bright_crowded",
+      "brightness": 122.23,
+      "gt": {
+        "people": 175,
+        "vehicles": 96,
+        "two_wheelers": 46,
+        "total_objects": 317
+      },
+      "latency_ms": 3890.17,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000103_00180_d_0000026.jpg",
+      "slice": "darker_sparse",
+      "brightness": 82.0,
+      "gt": {
+        "people": 1,
+        "vehicles": 0,
+        "two_wheelers": 0,
+        "total_objects": 1
+      },
+      "latency_ms": 4528.37,
+      "raw_text": "```json\n{\n  \"people_count\": 1,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 1,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000103_04948_d_0000035.jpg",
+      "slice": "darker_sparse",
+      "brightness": 87.12,
+      "gt": {
+        "people": 0,
+        "vehicles": 1,
+        "two_wheelers": 0,
+        "total_objects": 1
+      },
+      "latency_ms": 4413.75,
+      "raw_text": "```json\n{\n  \"total_objects\": 4,\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 4,\n  \"lighting\": \"darker\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"total_obj...ting\": \"darker\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000103_01734_d_0000028.jpg",
+      "slice": "darker_sparse",
+      "brightness": 96.87,
+      "gt": {
+        "people": 1,
+        "vehicles": 3,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 3890.86,
+      "raw_text": "```json\n{\n  \"people_count\": 1,\n  \"vehicle_count\": 2,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 3,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000313_07001_d_0000471.jpg",
+      "slice": "darker_sparse",
+      "brightness": 108.37,
+      "gt": {
+        "people": 0,
+        "vehicles": 5,
+        "two_wheelers": 0,
+        "total_objects": 5
+      },
+      "latency_ms": 5038.19,
+      "raw_text": "```json\n{\n  \"total_objects\": 1,\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 1,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"total_obj...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000021_00800_d_0000003.jpg",
+      "slice": "darker_sparse",
+      "brightness": 106.12,
+      "gt": {
+        "people": 4,
+        "vehicles": 0,
+        "two_wheelers": 3,
+        "total_objects": 7
+      },
+      "latency_ms": 3967.32,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000276_05801_d_0000536.jpg",
+      "slice": "darker_sparse",
+      "brightness": 108.49,
+      "gt": {
+        "people": 1,
+        "vehicles": 5,
+        "two_wheelers": 1,
+        "total_objects": 7
+      },
+      "latency_ms": 3994.93,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000316_02201_d_0000530.jpg",
+      "slice": "darker_sparse",
+      "brightness": 76.75,
+      "gt": {
+        "people": 5,
+        "vehicles": 2,
+        "two_wheelers": 0,
+        "total_objects": 7
+      },
+      "latency_ms": 4567.28,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000024_01543_d_0000015.jpg",
+      "slice": "darker_sparse",
+      "brightness": 106.56,
+      "gt": {
+        "people": 7,
+        "vehicles": 0,
+        "two_wheelers": 1,
+        "total_objects": 8
+      },
+      "latency_ms": 3935.86,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000242_04116_d_0000013.jpg",
+      "slice": "darker_sparse",
+      "brightness": 107.74,
+      "gt": {
+        "people": 3,
+        "vehicles": 3,
+        "two_wheelers": 2,
+        "total_objects": 8
+      },
+      "latency_ms": 3965.76,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000327_04001_d_0000731.jpg",
+      "slice": "darker_crowded",
+      "brightness": 100.78,
+      "gt": {
+        "people": 53,
+        "vehicles": 58,
+        "two_wheelers": 25,
+        "total_objects": 136
+      },
+      "latency_ms": 4712.83,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000001_05499_d_0000010.jpg",
+      "slice": "darker_crowded",
+      "brightness": 98.44,
+      "gt": {
+        "people": 23,
+        "vehicles": 72,
+        "two_wheelers": 45,
+        "total_objects": 140
+      },
+      "latency_ms": 3941.94,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000271_06201_d_0000403.jpg",
+      "slice": "darker_crowded",
+      "brightness": 107.92,
+      "gt": {
+        "people": 28,
+        "vehicles": 88,
+        "two_wheelers": 26,
+        "total_objects": 142
+      },
+      "latency_ms": 3968.09,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000194_00399_d_0000121.jpg",
+      "slice": "darker_crowded",
+      "brightness": 87.57,
+      "gt": {
+        "people": 62,
+        "vehicles": 26,
+        "two_wheelers": 55,
+        "total_objects": 143
+      },
+      "latency_ms": 4641.81,
+      "raw_text": "{\n  \"people_count\": 10,\n  \"vehicle_count\": 10,\n  \"two_wheeler_count\": 10,\n  \"total_objects\": 30,\n  \"lighting\": \"bright\"\n}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 10,
+        "vehicle_count": 10,
+        "two_wheeler_count": 10,
+        "total_objects": 30,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 113,
+        "abs_err_people": 52,
+        "abs_err_vehicles": 16,
+        "abs_err_two_wheelers": 45,
+        "signed_err_total": -113,
+        "rel_err_pct": 79.02
+      }
+    },
+    {
+      "image_name": "0000086_01084_d_0000003.jpg",
+      "slice": "darker_crowded",
+      "brightness": 92.14,
+      "gt": {
+        "people": 144,
+        "vehicles": 0,
+        "two_wheelers": 2,
+        "total_objects": 146
+      },
+      "latency_ms": 3984.94,
+      "raw_text": "```json\n{\n  \"people_count\": 10,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 10,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000001_08414_d_0000013.jpg",
+      "slice": "darker_crowded",
+      "brightness": 74.8,
+      "gt": {
+        "people": 87,
+        "vehicles": 21,
+        "two_wheelers": 56,
+        "total_objects": 164
+      },
+      "latency_ms": 4041.73,
+      "raw_text": "```json\n{\n  \"people_count\": 10,\n  \"vehicle_count\": 5,\n  \"two_wheeler_count\": 2,\n  \"total_objects\": 17,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000086_01954_d_0000005.jpg",
+      "slice": "darker_crowded",
+      "brightness": 89.63,
+      "gt": {
+        "people": 167,
+        "vehicles": 0,
+        "two_wheelers": 6,
+        "total_objects": 173
+      },
+      "latency_ms": 4791.16,
+      "raw_text": "```json\n{\n  \"people_count\": 100,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 100,\n  \"lighting\": \"bright\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...ting\": \"bright\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000129_02411_d_0000138.jpg",
+      "slice": "darker_crowded",
+      "brightness": 103.65,
+      "gt": {
+        "people": 46,
+        "vehicles": 116,
+        "two_wheelers": 24,
+        "total_objects": 186
+      },
+      "latency_ms": 3960.84,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    },
+    {
+      "image_name": "0000295_02900_d_0000034.jpg",
+      "slice": "darker_crowded",
+      "brightness": 95.5,
+      "gt": {
+        "people": 93,
+        "vehicles": 96,
+        "two_wheelers": 23,
+        "total_objects": 212
+      },
+      "latency_ms": 3951.16,
+      "raw_text": "```json\n{\n  \"people_count\": 0,\n  \"vehicle_count\": 0,\n  \"two_wheeler_count\": 0,\n  \"total_objects\": 0,\n  \"lighting\": \"uncertain\"\n}\n```",
+      "valid_json": false,
+      "validation_error": "1 validation error for AerialCountOutput\n  Invalid JSON: expected value at line 1 column 1 [type=json_invalid, input_value='```json\\n{\\n  \"people_co...g\": \"uncertain\"\\n}\\n```', input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/json_invalid"
+    }
+  ]
+}

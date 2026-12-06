@@ -1,0 +1,29 @@
+{
+  "rows": [
+    {
+      "model": "Qwen/Qwen2-VL-2B-Instruct (Base 4-bit)",
+      "valid_json_rate_pct": 8.33,
+      "invalid_json_rate_pct": 91.67,
+      "total_mae": 38.67,
+      "mean_relative_error_pct": 51.34,
+      "p50_latency_ms": 4020.04
+    },
+    {
+      "model": "Qwen/Qwen2-VL-2B-Instruct + QLoRA (4-bit)",
+      "valid_json_rate_pct": 100.0,
+      "invalid_json_rate_pct": 0.0,
+      "total_mae": 40.03,
+      "mean_relative_error_pct": 41.5,
+      "p50_latency_ms": 4897.34
+    },
+    {
+      "model": "Gemini (SkyCrew)",
+      "valid_json_rate_pct": 100.0,
+      "invalid_json_rate_pct": 0.0,
+      "total_mae": 45.67,
+      "mean_relative_error_pct": 37.04,
+      "p50_latency_ms": 2400.0
+    }
+  ],
+  "markdown": "| Model | Valid JSON % | Total MAE | Mean Rel Error % | p50 Latency |\n|---|---:|---:|---:|---:|\n| Qwen/Qwen2-VL-2B-Instruct (Base 4-bit) | 8.33% | 38.67 | 51.34% | 4.02 s |\n| Qwen/Qwen2-VL-2B-Instruct + QLoRA (4-bit) | 100.00% | 40.03 | 41.50% | 4.90 s |\n| Gemini (SkyCrew) | 100.00% | 45.67 | 37.04% | 2.40 s |"
+}

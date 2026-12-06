@@ -1,0 +1,1164 @@
+{
+  "summary": {
+    "model": "Qwen/Qwen2-VL-2B-Instruct + QLoRA (4-bit)",
+    "overall": {
+      "images": 36,
+      "valid_json_count": 36,
+      "invalid_json_count": 0,
+      "valid_json_rate_pct": 100.0,
+      "invalid_json_rate_pct": 0.0,
+      "total_mae": 40.03,
+      "people_mae": 20.81,
+      "vehicle_mae": 11.06,
+      "two_wheeler_mae": 9.53,
+      "mean_relative_error_pct": 41.5,
+      "signed_bias": -37.03,
+      "p50_latency_ms": 4897.34,
+      "p95_latency_ms": 5578.49
+    },
+    "by_slice": {
+      "bright_sparse": {
+        "images": 9,
+        "valid_json_count": 9,
+        "invalid_json_count": 0,
+        "valid_json_rate_pct": 100.0,
+        "invalid_json_rate_pct": 0.0,
+        "total_mae": 2.78,
+        "people_mae": 0.11,
+        "vehicle_mae": 2.67,
+        "two_wheeler_mae": 0.0,
+        "mean_relative_error_pct": 58.0,
+        "signed_bias": 2.33,
+        "p50_latency_ms": 4770.29,
+        "p95_latency_ms": 5415.56
+      },
+      "bright_crowded": {
+        "images": 9,
+        "valid_json_count": 9,
+        "invalid_json_count": 0,
+        "valid_json_rate_pct": 100.0,
+        "invalid_json_rate_pct": 0.0,
+        "total_mae": 77.11,
+        "people_mae": 44.22,
+        "vehicle_mae": 23.44,
+        "two_wheeler_mae": 18.33,
+        "mean_relative_error_pct": 33.19,
+        "signed_bias": -72.22,
+        "p50_latency_ms": 5100.47,
+        "p95_latency_ms": 5651.91
+      },
+      "darker_sparse": {
+        "images": 9,
+        "valid_json_count": 9,
+        "invalid_json_count": 0,
+        "valid_json_rate_pct": 100.0,
+        "invalid_json_rate_pct": 0.0,
+        "total_mae": 1.67,
+        "people_mae": 0.78,
+        "vehicle_mae": 2.11,
+        "two_wheeler_mae": 0.56,
+        "mean_relative_error_pct": 25.36,
+        "signed_bias": 0.33,
+        "p50_latency_ms": 4637.34,
+        "p95_latency_ms": 5089.89
+      },
+      "darker_crowded": {
+        "images": 9,
+        "valid_json_count": 9,
+        "invalid_json_count": 0,
+        "valid_json_rate_pct": 100.0,
+        "invalid_json_rate_pct": 0.0,
+        "total_mae": 78.56,
+        "people_mae": 38.11,
+        "vehicle_mae": 16.0,
+        "two_wheeler_mae": 19.22,
+        "mean_relative_error_pct": 49.44,
+        "signed_bias": -78.56,
+        "p50_latency_ms": 4892.72,
+        "p95_latency_ms": 5536.6
+      }
+    }
+  },
+  "results": [
+    {
+      "image_name": "0000242_00843_d_0000004.jpg",
+      "slice": "bright_sparse",
+      "brightness": 122.75,
+      "gt": {
+        "people": 0,
+        "vehicles": 2,
+        "two_wheelers": 0,
+        "total_objects": 2
+      },
+      "latency_ms": 5562.56,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":4,\"two_wheeler_count\":0,\"total_objects\":4,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 4,
+        "two_wheeler_count": 0,
+        "total_objects": 4,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 2,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 2,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 2,
+        "rel_err_pct": 100.0
+      }
+    },
+    {
+      "image_name": "0000103_03349_d_0000031.jpg",
+      "slice": "bright_sparse",
+      "brightness": 126.9,
+      "gt": {
+        "people": 1,
+        "vehicles": 3,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 4390.96,
+      "raw_text": "{\"people_count\":1,\"vehicle_count\":2,\"two_wheeler_count\":0,\"total_objects\":3,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 1,
+        "vehicle_count": 2,
+        "two_wheeler_count": 0,
+        "total_objects": 3,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 1,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 1,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": -1,
+        "rel_err_pct": 25.0
+      }
+    },
+    {
+      "image_name": "0000103_04122_d_0000033.jpg",
+      "slice": "bright_sparse",
+      "brightness": 119.37,
+      "gt": {
+        "people": 4,
+        "vehicles": 0,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 4425.12,
+      "raw_text": "{\"people_count\":3,\"vehicle_count\":0,\"two_wheeler_count\":0,\"total_objects\":3,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 3,
+        "vehicle_count": 0,
+        "two_wheeler_count": 0,
+        "total_objects": 3,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 1,
+        "abs_err_people": 1,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": -1,
+        "rel_err_pct": 25.0
+      }
+    },
+    {
+      "image_name": "0000283_01001_d_0000679.jpg",
+      "slice": "bright_sparse",
+      "brightness": 183.07,
+      "gt": {
+        "people": 0,
+        "vehicles": 4,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 5195.06,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":10,\"two_wheeler_count\":0,\"total_objects\":10,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 10,
+        "two_wheeler_count": 0,
+        "total_objects": 10,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 6,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 6,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 6,
+        "rel_err_pct": 150.0
+      }
+    },
+    {
+      "image_name": "0000276_05201_d_0000533.jpg",
+      "slice": "bright_sparse",
+      "brightness": 135.26,
+      "gt": {
+        "people": 0,
+        "vehicles": 6,
+        "two_wheelers": 0,
+        "total_objects": 6
+      },
+      "latency_ms": 4311.41,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":7,\"two_wheeler_count\":0,\"total_objects\":7,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 7,
+        "two_wheeler_count": 0,
+        "total_objects": 7,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 1,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 1,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 1,
+        "rel_err_pct": 16.67
+      }
+    },
+    {
+      "image_name": "0000283_00401_d_0000676.jpg",
+      "slice": "bright_sparse",
+      "brightness": 182.01,
+      "gt": {
+        "people": 2,
+        "vehicles": 4,
+        "two_wheelers": 0,
+        "total_objects": 6
+      },
+      "latency_ms": 4770.29,
+      "raw_text": "{\"people_count\":2,\"vehicle_count\":10,\"two_wheeler_count\":0,\"total_objects\":12,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 2,
+        "vehicle_count": 10,
+        "two_wheeler_count": 0,
+        "total_objects": 12,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 6,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 6,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 6,
+        "rel_err_pct": 100.0
+      }
+    },
+    {
+      "image_name": "0000276_05001_d_0000532.jpg",
+      "slice": "bright_sparse",
+      "brightness": 137.89,
+      "gt": {
+        "people": 0,
+        "vehicles": 7,
+        "two_wheelers": 0,
+        "total_objects": 7
+      },
+      "latency_ms": 4993.08,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":10,\"two_wheeler_count\":0,\"total_objects\":10,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 10,
+        "two_wheeler_count": 0,
+        "total_objects": 10,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 3,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 3,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 3,
+        "rel_err_pct": 42.86
+      }
+    },
+    {
+      "image_name": "0000026_00000_d_0000024.jpg",
+      "slice": "bright_sparse",
+      "brightness": 123.4,
+      "gt": {
+        "people": 1,
+        "vehicles": 7,
+        "two_wheelers": 0,
+        "total_objects": 8
+      },
+      "latency_ms": 4644.27,
+      "raw_text": "{\"people_count\":1,\"vehicle_count\":10,\"two_wheeler_count\":0,\"total_objects\":11,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 1,
+        "vehicle_count": 10,
+        "two_wheeler_count": 0,
+        "total_objects": 11,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 3,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 3,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 3,
+        "rel_err_pct": 37.5
+      }
+    },
+    {
+      "image_name": "0000283_00801_d_0000678.jpg",
+      "slice": "bright_sparse",
+      "brightness": 184.05,
+      "gt": {
+        "people": 0,
+        "vehicles": 8,
+        "two_wheelers": 0,
+        "total_objects": 8
+      },
+      "latency_ms": 5148.7,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":10,\"two_wheeler_count\":0,\"total_objects\":10,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 10,
+        "two_wheeler_count": 0,
+        "total_objects": 10,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 2,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 2,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 2,
+        "rel_err_pct": 25.0
+      }
+    },
+    {
+      "image_name": "0000291_03401_d_0000885.jpg",
+      "slice": "bright_crowded",
+      "brightness": 124.19,
+      "gt": {
+        "people": 126,
+        "vehicles": 28,
+        "two_wheelers": 33,
+        "total_objects": 187
+      },
+      "latency_ms": 4901.96,
+      "raw_text": "{\"people_count\":53,\"vehicle_count\":15,\"two_wheeler_count\":23,\"total_objects\":91,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 53,
+        "vehicle_count": 15,
+        "two_wheeler_count": 23,
+        "total_objects": 91,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 96,
+        "abs_err_people": 73,
+        "abs_err_vehicles": 13,
+        "abs_err_two_wheelers": 10,
+        "signed_err_total": -96,
+        "rel_err_pct": 51.34
+      }
+    },
+    {
+      "image_name": "0000295_01400_d_0000028.jpg",
+      "slice": "bright_crowded",
+      "brightness": 130.65,
+      "gt": {
+        "people": 91,
+        "vehicles": 88,
+        "two_wheelers": 10,
+        "total_objects": 189
+      },
+      "latency_ms": 5152.75,
+      "raw_text": "{\"people_count\":101,\"vehicle_count\":100,\"two_wheeler_count\":10,\"total_objects\":211,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 101,
+        "vehicle_count": 100,
+        "two_wheeler_count": 10,
+        "total_objects": 211,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 22,
+        "abs_err_people": 10,
+        "abs_err_vehicles": 12,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 22,
+        "rel_err_pct": 11.64
+      }
+    },
+    {
+      "image_name": "0000291_03801_d_0000887.jpg",
+      "slice": "bright_crowded",
+      "brightness": 134.19,
+      "gt": {
+        "people": 150,
+        "vehicles": 11,
+        "two_wheelers": 30,
+        "total_objects": 191
+      },
+      "latency_ms": 5477.65,
+      "raw_text": "{\"people_count\":100,\"vehicle_count\":10,\"two_wheeler_count\":10,\"total_objects\":120,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 100,
+        "vehicle_count": 10,
+        "two_wheeler_count": 10,
+        "total_objects": 120,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 71,
+        "abs_err_people": 50,
+        "abs_err_vehicles": 1,
+        "abs_err_two_wheelers": 20,
+        "signed_err_total": -71,
+        "rel_err_pct": 37.17
+      }
+    },
+    {
+      "image_name": "0000295_02200_d_0000032.jpg",
+      "slice": "bright_crowded",
+      "brightness": 125.11,
+      "gt": {
+        "people": 65,
+        "vehicles": 96,
+        "two_wheelers": 32,
+        "total_objects": 193
+      },
+      "latency_ms": 5063.44,
+      "raw_text": "{\"people_count\":101,\"vehicle_count\":61,\"two_wheeler_count\":11,\"total_objects\":173,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 101,
+        "vehicle_count": 61,
+        "two_wheeler_count": 11,
+        "total_objects": 173,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 20,
+        "abs_err_people": 36,
+        "abs_err_vehicles": 35,
+        "abs_err_two_wheelers": 21,
+        "signed_err_total": -20,
+        "rel_err_pct": 10.36
+      }
+    },
+    {
+      "image_name": "0000295_01200_d_0000027.jpg",
+      "slice": "bright_crowded",
+      "brightness": 138.48,
+      "gt": {
+        "people": 112,
+        "vehicles": 74,
+        "two_wheelers": 14,
+        "total_objects": 200
+      },
+      "latency_ms": 5669.0,
+      "raw_text": "{\"people_count\":101,\"vehicle_count\":61,\"two_wheeler_count\":11,\"total_objects\":173,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 101,
+        "vehicle_count": 61,
+        "two_wheeler_count": 11,
+        "total_objects": 173,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 27,
+        "abs_err_people": 11,
+        "abs_err_vehicles": 13,
+        "abs_err_two_wheelers": 3,
+        "signed_err_total": -27,
+        "rel_err_pct": 13.5
+      }
+    },
+    {
+      "image_name": "0000291_01201_d_0000874.jpg",
+      "slice": "bright_crowded",
+      "brightness": 125.12,
+      "gt": {
+        "people": 114,
+        "vehicles": 58,
+        "two_wheelers": 40,
+        "total_objects": 212
+      },
+      "latency_ms": 4865.68,
+      "raw_text": "{\"people_count\":51,\"vehicle_count\":41,\"two_wheeler_count\":11,\"total_objects\":103,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 51,
+        "vehicle_count": 41,
+        "two_wheeler_count": 11,
+        "total_objects": 103,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 109,
+        "abs_err_people": 63,
+        "abs_err_vehicles": 17,
+        "abs_err_two_wheelers": 29,
+        "signed_err_total": -109,
+        "rel_err_pct": 51.42
+      }
+    },
+    {
+      "image_name": "0000295_01000_d_0000026.jpg",
+      "slice": "bright_crowded",
+      "brightness": 137.77,
+      "gt": {
+        "people": 105,
+        "vehicles": 114,
+        "two_wheelers": 32,
+        "total_objects": 251
+      },
+      "latency_ms": 4911.94,
+      "raw_text": "{\"people_count\":41,\"vehicle_count\":51,\"two_wheeler_count\":13,\"total_objects\":105,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 41,
+        "vehicle_count": 51,
+        "two_wheeler_count": 13,
+        "total_objects": 105,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 146,
+        "abs_err_people": 64,
+        "abs_err_vehicles": 63,
+        "abs_err_two_wheelers": 19,
+        "signed_err_total": -146,
+        "rel_err_pct": 58.17
+      }
+    },
+    {
+      "image_name": "0000295_01800_d_0000030.jpg",
+      "slice": "bright_crowded",
+      "brightness": 123.56,
+      "gt": {
+        "people": 116,
+        "vehicles": 153,
+        "two_wheelers": 37,
+        "total_objects": 306
+      },
+      "latency_ms": 5626.28,
+      "raw_text": "{\"people_count\":100,\"vehicle_count\":100,\"two_wheeler_count\":10,\"total_objects\":210,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 100,
+        "vehicle_count": 100,
+        "two_wheeler_count": 10,
+        "total_objects": 210,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 96,
+        "abs_err_people": 16,
+        "abs_err_vehicles": 53,
+        "abs_err_two_wheelers": 27,
+        "signed_err_total": -96,
+        "rel_err_pct": 31.37
+      }
+    },
+    {
+      "image_name": "0000295_02400_d_0000033.jpg",
+      "slice": "bright_crowded",
+      "brightness": 122.23,
+      "gt": {
+        "people": 175,
+        "vehicles": 96,
+        "two_wheelers": 46,
+        "total_objects": 317
+      },
+      "latency_ms": 5100.47,
+      "raw_text": "{\"people_count\":100,\"vehicle_count\":100,\"two_wheeler_count\":10,\"total_objects\":210,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 100,
+        "vehicle_count": 100,
+        "two_wheeler_count": 10,
+        "total_objects": 210,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 107,
+        "abs_err_people": 75,
+        "abs_err_vehicles": 4,
+        "abs_err_two_wheelers": 36,
+        "signed_err_total": -107,
+        "rel_err_pct": 33.75
+      }
+    },
+    {
+      "image_name": "0000103_00180_d_0000026.jpg",
+      "slice": "darker_sparse",
+      "brightness": 82.0,
+      "gt": {
+        "people": 1,
+        "vehicles": 0,
+        "two_wheelers": 0,
+        "total_objects": 1
+      },
+      "latency_ms": 5090.31,
+      "raw_text": "{\"people_count\":1,\"vehicle_count\":0,\"two_wheeler_count\":0,\"total_objects\":1,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 1,
+        "vehicle_count": 0,
+        "two_wheeler_count": 0,
+        "total_objects": 1,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 0,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 0,
+        "rel_err_pct": 0.0
+      }
+    },
+    {
+      "image_name": "0000103_04948_d_0000035.jpg",
+      "slice": "darker_sparse",
+      "brightness": 87.12,
+      "gt": {
+        "people": 0,
+        "vehicles": 1,
+        "two_wheelers": 0,
+        "total_objects": 1
+      },
+      "latency_ms": 4456.65,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":1,\"two_wheeler_count\":0,\"total_objects\":1,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 1,
+        "two_wheeler_count": 0,
+        "total_objects": 1,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 0,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 0,
+        "rel_err_pct": 0.0
+      }
+    },
+    {
+      "image_name": "0000103_01734_d_0000028.jpg",
+      "slice": "darker_sparse",
+      "brightness": 96.87,
+      "gt": {
+        "people": 1,
+        "vehicles": 3,
+        "two_wheelers": 0,
+        "total_objects": 4
+      },
+      "latency_ms": 4318.58,
+      "raw_text": "{\"people_count\":1,\"vehicle_count\":3,\"two_wheeler_count\":0,\"total_objects\":4,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 1,
+        "vehicle_count": 3,
+        "two_wheeler_count": 0,
+        "total_objects": 4,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 0,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": 0,
+        "rel_err_pct": 0.0
+      }
+    },
+    {
+      "image_name": "0000313_07001_d_0000471.jpg",
+      "slice": "darker_sparse",
+      "brightness": 108.37,
+      "gt": {
+        "people": 0,
+        "vehicles": 5,
+        "two_wheelers": 0,
+        "total_objects": 5
+      },
+      "latency_ms": 5089.25,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":1,\"two_wheeler_count\":0,\"total_objects\":1,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 1,
+        "two_wheeler_count": 0,
+        "total_objects": 1,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 4,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 4,
+        "abs_err_two_wheelers": 0,
+        "signed_err_total": -4,
+        "rel_err_pct": 80.0
+      }
+    },
+    {
+      "image_name": "0000021_00800_d_0000003.jpg",
+      "slice": "darker_sparse",
+      "brightness": 106.12,
+      "gt": {
+        "people": 4,
+        "vehicles": 0,
+        "two_wheelers": 3,
+        "total_objects": 7
+      },
+      "latency_ms": 4276.81,
+      "raw_text": "{\"people_count\":2,\"vehicle_count\":2,\"two_wheeler_count\":2,\"total_objects\":6,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 2,
+        "vehicle_count": 2,
+        "two_wheeler_count": 2,
+        "total_objects": 6,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 1,
+        "abs_err_people": 2,
+        "abs_err_vehicles": 2,
+        "abs_err_two_wheelers": 1,
+        "signed_err_total": -1,
+        "rel_err_pct": 14.29
+      }
+    },
+    {
+      "image_name": "0000276_05801_d_0000536.jpg",
+      "slice": "darker_sparse",
+      "brightness": 108.49,
+      "gt": {
+        "people": 1,
+        "vehicles": 5,
+        "two_wheelers": 1,
+        "total_objects": 7
+      },
+      "latency_ms": 4637.34,
+      "raw_text": "{\"people_count\":0,\"vehicle_count\":10,\"two_wheeler_count\":0,\"total_objects\":10,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 0,
+        "vehicle_count": 10,
+        "two_wheeler_count": 0,
+        "total_objects": 10,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 3,
+        "abs_err_people": 1,
+        "abs_err_vehicles": 5,
+        "abs_err_two_wheelers": 1,
+        "signed_err_total": 3,
+        "rel_err_pct": 42.86
+      }
+    },
+    {
+      "image_name": "0000316_02201_d_0000530.jpg",
+      "slice": "darker_sparse",
+      "brightness": 76.75,
+      "gt": {
+        "people": 5,
+        "vehicles": 2,
+        "two_wheelers": 0,
+        "total_objects": 7
+      },
+      "latency_ms": 4827.66,
+      "raw_text": "{\"people_count\":7,\"vehicle_count\":1,\"two_wheeler_count\":1,\"total_objects\":9,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 7,
+        "vehicle_count": 1,
+        "two_wheeler_count": 1,
+        "total_objects": 9,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 2,
+        "abs_err_people": 2,
+        "abs_err_vehicles": 1,
+        "abs_err_two_wheelers": 1,
+        "signed_err_total": 2,
+        "rel_err_pct": 28.57
+      }
+    },
+    {
+      "image_name": "0000024_01543_d_0000015.jpg",
+      "slice": "darker_sparse",
+      "brightness": 106.56,
+      "gt": {
+        "people": 7,
+        "vehicles": 0,
+        "two_wheelers": 1,
+        "total_objects": 8
+      },
+      "latency_ms": 4324.82,
+      "raw_text": "{\"people_count\":7,\"vehicle_count\":0,\"two_wheeler_count\":0,\"total_objects\":7,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 7,
+        "vehicle_count": 0,
+        "two_wheeler_count": 0,
+        "total_objects": 7,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 1,
+        "abs_err_people": 0,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 1,
+        "signed_err_total": -1,
+        "rel_err_pct": 12.5
+      }
+    },
+    {
+      "image_name": "0000242_04116_d_0000013.jpg",
+      "slice": "darker_sparse",
+      "brightness": 107.74,
+      "gt": {
+        "people": 3,
+        "vehicles": 3,
+        "two_wheelers": 2,
+        "total_objects": 8
+      },
+      "latency_ms": 4756.73,
+      "raw_text": "{\"people_count\":1,\"vehicle_count\":10,\"two_wheeler_count\":1,\"total_objects\":12,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 1,
+        "vehicle_count": 10,
+        "two_wheeler_count": 1,
+        "total_objects": 12,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 4,
+        "abs_err_people": 2,
+        "abs_err_vehicles": 7,
+        "abs_err_two_wheelers": 1,
+        "signed_err_total": 4,
+        "rel_err_pct": 50.0
+      }
+    },
+    {
+      "image_name": "0000327_04001_d_0000731.jpg",
+      "slice": "darker_crowded",
+      "brightness": 100.78,
+      "gt": {
+        "people": 53,
+        "vehicles": 58,
+        "two_wheelers": 25,
+        "total_objects": 136
+      },
+      "latency_ms": 4941.33,
+      "raw_text": "{\"people_count\":33,\"vehicle_count\":40,\"two_wheeler_count\":1,\"total_objects\":44,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 33,
+        "vehicle_count": 40,
+        "two_wheeler_count": 1,
+        "total_objects": 44,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 92,
+        "abs_err_people": 20,
+        "abs_err_vehicles": 18,
+        "abs_err_two_wheelers": 24,
+        "signed_err_total": -92,
+        "rel_err_pct": 67.65
+      }
+    },
+    {
+      "image_name": "0000001_05499_d_0000010.jpg",
+      "slice": "darker_crowded",
+      "brightness": 98.44,
+      "gt": {
+        "people": 23,
+        "vehicles": 72,
+        "two_wheelers": 45,
+        "total_objects": 140
+      },
+      "latency_ms": 4676.91,
+      "raw_text": "{\"people_count\":11,\"vehicle_count\":53,\"two_wheeler_count\":1,\"total_objects\":65,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 11,
+        "vehicle_count": 53,
+        "two_wheeler_count": 1,
+        "total_objects": 65,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 75,
+        "abs_err_people": 12,
+        "abs_err_vehicles": 19,
+        "abs_err_two_wheelers": 44,
+        "signed_err_total": -75,
+        "rel_err_pct": 53.57
+      }
+    },
+    {
+      "image_name": "0000271_06201_d_0000403.jpg",
+      "slice": "darker_crowded",
+      "brightness": 107.92,
+      "gt": {
+        "people": 28,
+        "vehicles": 88,
+        "two_wheelers": 26,
+        "total_objects": 142
+      },
+      "latency_ms": 5533.09,
+      "raw_text": "{\"people_count\":11,\"vehicle_count\":47,\"two_wheeler_count\":11,\"total_objects\":69,\"lighting\":\"darker\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 11,
+        "vehicle_count": 47,
+        "two_wheeler_count": 11,
+        "total_objects": 69,
+        "lighting": "darker"
+      },
+      "metrics": {
+        "abs_err_total": 73,
+        "abs_err_people": 17,
+        "abs_err_vehicles": 41,
+        "abs_err_two_wheelers": 15,
+        "signed_err_total": -73,
+        "rel_err_pct": 51.41
+      }
+    },
+    {
+      "image_name": "0000194_00399_d_0000121.jpg",
+      "slice": "darker_crowded",
+      "brightness": 87.57,
+      "gt": {
+        "people": 62,
+        "vehicles": 26,
+        "two_wheelers": 55,
+        "total_objects": 143
+      },
+      "latency_ms": 4892.72,
+      "raw_text": "{\"people_count\":51,\"vehicle_count\":13,\"two_wheeler_count\":51,\"total_objects\":115,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 51,
+        "vehicle_count": 13,
+        "two_wheeler_count": 51,
+        "total_objects": 115,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 28,
+        "abs_err_people": 11,
+        "abs_err_vehicles": 13,
+        "abs_err_two_wheelers": 4,
+        "signed_err_total": -28,
+        "rel_err_pct": 19.58
+      }
+    },
+    {
+      "image_name": "0000086_01084_d_0000003.jpg",
+      "slice": "darker_crowded",
+      "brightness": 92.14,
+      "gt": {
+        "people": 144,
+        "vehicles": 0,
+        "two_wheelers": 2,
+        "total_objects": 146
+      },
+      "latency_ms": 4635.88,
+      "raw_text": "{\"people_count\":51,\"vehicle_count\":0,\"two_wheeler_count\":0,\"total_objects\":51,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 51,
+        "vehicle_count": 0,
+        "two_wheeler_count": 0,
+        "total_objects": 51,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 95,
+        "abs_err_people": 93,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 2,
+        "signed_err_total": -95,
+        "rel_err_pct": 65.07
+      }
+    },
+    {
+      "image_name": "0000001_08414_d_0000013.jpg",
+      "slice": "darker_crowded",
+      "brightness": 74.8,
+      "gt": {
+        "people": 87,
+        "vehicles": 21,
+        "two_wheelers": 56,
+        "total_objects": 164
+      },
+      "latency_ms": 5320.73,
+      "raw_text": "{\"people_count\":41,\"vehicle_count\":23,\"two_wheeler_count\":13,\"total_objects\":76,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 41,
+        "vehicle_count": 23,
+        "two_wheeler_count": 13,
+        "total_objects": 76,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 88,
+        "abs_err_people": 46,
+        "abs_err_vehicles": 2,
+        "abs_err_two_wheelers": 43,
+        "signed_err_total": -88,
+        "rel_err_pct": 53.66
+      }
+    },
+    {
+      "image_name": "0000086_01954_d_0000005.jpg",
+      "slice": "darker_crowded",
+      "brightness": 89.63,
+      "gt": {
+        "people": 167,
+        "vehicles": 0,
+        "two_wheelers": 6,
+        "total_objects": 173
+      },
+      "latency_ms": 4657.19,
+      "raw_text": "{\"people_count\":100,\"vehicle_count\":0,\"two_wheeler_count\":0,\"total_objects\":100,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 100,
+        "vehicle_count": 0,
+        "two_wheeler_count": 0,
+        "total_objects": 100,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 73,
+        "abs_err_people": 67,
+        "abs_err_vehicles": 0,
+        "abs_err_two_wheelers": 6,
+        "signed_err_total": -73,
+        "rel_err_pct": 42.2
+      }
+    },
+    {
+      "image_name": "0000129_02411_d_0000138.jpg",
+      "slice": "darker_crowded",
+      "brightness": 103.65,
+      "gt": {
+        "people": 46,
+        "vehicles": 116,
+        "two_wheelers": 24,
+        "total_objects": 186
+      },
+      "latency_ms": 5538.94,
+      "raw_text": "{\"people_count\":21,\"vehicle_count\":100,\"two_wheeler_count\":1,\"total_objects\":102,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 21,
+        "vehicle_count": 100,
+        "two_wheeler_count": 1,
+        "total_objects": 102,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 84,
+        "abs_err_people": 25,
+        "abs_err_vehicles": 16,
+        "abs_err_two_wheelers": 23,
+        "signed_err_total": -84,
+        "rel_err_pct": 45.16
+      }
+    },
+    {
+      "image_name": "0000295_02900_d_0000034.jpg",
+      "slice": "darker_crowded",
+      "brightness": 95.5,
+      "gt": {
+        "people": 93,
+        "vehicles": 96,
+        "two_wheelers": 23,
+        "total_objects": 212
+      },
+      "latency_ms": 4888.74,
+      "raw_text": "{\"people_count\":41,\"vehicle_count\":61,\"two_wheeler_count\":11,\"total_objects\":113,\"lighting\":\"bright\"}",
+      "valid_json": true,
+      "validation_error": null,
+      "pred": {
+        "people_count": 41,
+        "vehicle_count": 61,
+        "two_wheeler_count": 11,
+        "total_objects": 113,
+        "lighting": "bright"
+      },
+      "metrics": {
+        "abs_err_total": 99,
+        "abs_err_people": 52,
+        "abs_err_vehicles": 35,
+        "abs_err_two_wheelers": 12,
+        "signed_err_total": -99,
+        "rel_err_pct": 46.7
+      }
+    }
+  ]
+}

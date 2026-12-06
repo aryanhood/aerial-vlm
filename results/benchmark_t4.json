@@ -1,0 +1,30 @@
+{
+  "runs": {
+    "fp16": {
+      "mode": "fp16",
+      "gpu": "Tesla T4",
+      "num_images": 20,
+      "peak_vram_allocated_mb": 4405.0,
+      "peak_vram_reserved_mb": 4506.0,
+      "mean_latency_ms": 2803.5,
+      "p50_latency_ms": 2775.1,
+      "p95_latency_ms": 3288.65,
+      "valid_json_rate_pct": 100.0
+    },
+    "4bit": {
+      "mode": "4bit",
+      "gpu": "Tesla T4",
+      "num_images": 20,
+      "peak_vram_allocated_mb": 2126.3,
+      "peak_vram_reserved_mb": 2238.0,
+      "mean_latency_ms": 4897.2,
+      "p50_latency_ms": 4912.71,
+      "p95_latency_ms": 5554.9,
+      "valid_json_rate_pct": 100.0
+    }
+  },
+  "comparison": {
+    "vram_reduction_pct": 51.7,
+    "p50_speedup_x": 0.56
+  }
+}
