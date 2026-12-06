@@ -151,6 +151,7 @@ def train(cfg: TrainConfig) -> Path:
     )
     if processor.tokenizer.pad_token is None:
         processor.tokenizer.pad_token = processor.tokenizer.eos_token
+    processor.tokenizer.padding_side = "right"
 
     model = Qwen2VLForConditionalGeneration.from_pretrained(
         cfg.model_id,
@@ -158,7 +159,11 @@ def train(cfg: TrainConfig) -> Path:
         device_map="auto",
         attn_implementation="sdpa",
     )
-    model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=True)
+    model = prepare_model_for_kbit_training(
+        model,
+        use_gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
+    )
     model.config.use_cache = False
 
     lora_cfg = LoraConfig(
@@ -179,6 +184,9 @@ def train(cfg: TrainConfig) -> Path:
     )
     model = get_peft_model(model, lora_cfg)
 
+    steps_per_epoch = max(1, len(train_ds) // max(1, cfg.batch_size * cfg.grad_accum))
+    warmup_steps = max(1, int(0.05 * steps_per_epoch * cfg.epochs))
+
     cfg.output_dir.mkdir(parents=True, exist_ok=True)
     args = TrainingArguments(
         output_dir=str(cfg.output_dir),
@@ -187,13 +195,14 @@ def train(cfg: TrainConfig) -> Path:
         gradient_accumulation_steps=cfg.grad_accum,
         learning_rate=cfg.lr,
         lr_scheduler_type="cosine",
-        warmup_ratio=0.05,
+        warmup_steps=warmup_steps,
         logging_steps=10,
         save_strategy="epoch",
         fp16=True,
         bf16=False,
         optim="paged_adamw_8bit",
         gradient_checkpointing=True,
+        gradient_checkpointing_kwargs={"use_reentrant": False},
         remove_unused_columns=False,
         seed=cfg.seed,
         report_to="none",
