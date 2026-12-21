@@ -8,12 +8,14 @@ import threading
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from PIL import Image, UnidentifiedImageError
+from pydantic import ValidationError
 
 from aerial_vlm.schema import AerialCountOutput
 from aerial_vlm.tool import Analyzer, analyze_aerial_image
+from aerial_vlm.triage import IndustrialTriageOutput, ZoneType, triage_counts
 
 DEFAULT_MODEL_ID = "Qwen/Qwen2-VL-2B-Instruct"
 DEFAULT_MAX_IMAGE_SIDE = 1024
@@ -98,6 +100,44 @@ def _validate_image_bytes(payload: bytes) -> None:
         raise HTTPException(status_code=400, detail="Invalid or corrupt image file.") from exc
 
 
+def _resolve_triage_inputs(
+    *,
+    zone_type_query: ZoneType | None,
+    zone_type_form: ZoneType | None,
+    baseline_json_query: str | None,
+    baseline_json_form: str | None,
+) -> tuple[ZoneType, AerialCountOutput | None]:
+    if (
+        zone_type_query is not None
+        and zone_type_form is not None
+        and zone_type_query != zone_type_form
+    ):
+        raise HTTPException(
+            status_code=400,
+            detail="Conflicting zone_type values provided in query and form fields.",
+        )
+    resolved_zone: ZoneType = zone_type_form or zone_type_query or "restricted_perimeter"
+
+    query_baseline = baseline_json_query.strip() if baseline_json_query is not None else ""
+    form_baseline = baseline_json_form.strip() if baseline_json_form is not None else ""
+    if query_baseline and form_baseline and query_baseline != form_baseline:
+        raise HTTPException(
+            status_code=400,
+            detail="Conflicting baseline_json values provided in query and form fields.",
+        )
+
+    raw_baseline = form_baseline or query_baseline
+    if not raw_baseline:
+        return resolved_zone, None
+
+    try:
+        baseline = AerialCountOutput.model_validate_json(raw_baseline)
+    except (ValidationError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid baseline_json: {exc}") from exc
+
+    return resolved_zone, baseline
+
+
 def create_app(analyzer: Analyzer | None = None) -> FastAPI:
     """Create a production FastAPI server around aerial_vlm.tool.analyze_aerial_image."""
     app = FastAPI(title="AerialVLM Inference Service", version="0.1.0")
@@ -151,12 +191,7 @@ def create_app(analyzer: Analyzer | None = None) -> FastAPI:
             "adapter_configured": adapter_configured,
         }
 
-    @app.post(
-        "/v1/analyze",
-        response_model=AerialCountOutput,
-        dependencies=[Depends(_verify_api_key)],
-    )
-    async def analyze(file: Annotated[UploadFile, File(...)]) -> AerialCountOutput:
+    async def _run_image_analysis(file: UploadFile) -> AerialCountOutput:
         max_mb, max_bytes = _max_upload_bytes()
         payload = await file.read(max_bytes + 1)
         if not payload:
@@ -173,6 +208,35 @@ def create_app(analyzer: Analyzer | None = None) -> FastAPI:
         if not res["ok"]:
             raise HTTPException(status_code=422, detail=res["error"])
         return AerialCountOutput.model_validate(res["result"])
+
+    @app.post(
+        "/v1/analyze",
+        response_model=AerialCountOutput,
+        dependencies=[Depends(_verify_api_key)],
+    )
+    async def analyze(file: Annotated[UploadFile, File(...)]) -> AerialCountOutput:
+        return await _run_image_analysis(file)
+
+    @app.post(
+        "/v1/triage",
+        response_model=IndustrialTriageOutput,
+        dependencies=[Depends(_verify_api_key)],
+    )
+    async def triage(
+        file: Annotated[UploadFile, File(...)],
+        zone_type_query: Annotated[ZoneType | None, Query(alias="zone_type")] = None,
+        zone_type_form: Annotated[ZoneType | None, Form(alias="zone_type")] = None,
+        baseline_json_query: Annotated[str | None, Query(alias="baseline_json")] = None,
+        baseline_json_form: Annotated[str | None, Form(alias="baseline_json")] = None,
+    ) -> IndustrialTriageOutput:
+        resolved_zone, baseline = _resolve_triage_inputs(
+            zone_type_query=zone_type_query,
+            zone_type_form=zone_type_form,
+            baseline_json_query=baseline_json_query,
+            baseline_json_form=baseline_json_form,
+        )
+        counts = await _run_image_analysis(file)
+        return triage_counts(counts, zone_type=resolved_zone, baseline=baseline)
 
     return app
 

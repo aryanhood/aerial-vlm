@@ -187,3 +187,181 @@ def test_optional_api_key_auth(monkeypatch: pytest.MonkeyPatch) -> None:
         headers={"Authorization": "Bearer secret-skycrew-token"},
     )
     assert bearer_ok.status_code == 200
+
+
+class _CountingAnalyzer:
+    def __init__(self, output: AerialCountOutput) -> None:
+        self.output = output
+        self.calls = 0
+
+    def analyze(self, image: Image.Image) -> tuple[AerialCountOutput, str]:
+        self.calls += 1
+        return self.output, self.output.model_dump_json()
+
+
+def test_triage_end_to_end_with_zone_and_baseline_comparison(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    app = create_app(analyzer=_OkAnalyzer())
+    client = TestClient(app)
+
+    # OpenAPI schema includes both endpoints cleanly.
+    openapi = app.openapi()
+    assert "/v1/analyze" in openapi["paths"]
+    assert "/v1/triage" in openapi["paths"]
+
+    # Default zone is restricted_perimeter -> 3 people triggers CRITICAL / DISPATCH_SECURITY.
+    baseline = AerialCountOutput(
+        people_count=1,
+        vehicle_count=4,
+        two_wheeler_count=1,
+        total_objects=6,
+        lighting="bright",
+    )
+    resp = client.post(
+        "/v1/triage",
+        files={"file": ("patrol.png", _png_bytes(), "image/png")},
+        data={"baseline_json": baseline.model_dump_json()},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["severity"] == "CRITICAL"
+    assert body["operator_action"] == "DISPATCH_SECURITY"
+    assert body["counts"] == {
+        "people_count": 3,
+        "vehicle_count": 5,
+        "two_wheeler_count": 1,
+        "total_objects": 9,
+        "lighting": "bright",
+    }
+    assert body["change_summary"] == "+2 people and +1 vehicle compared to previous patrol."
+    categories = [f["category"] for f in body["findings"]]
+    assert "perimeter_intrusion" in categories
+    assert "site_change" in categories
+    assert body["limitations_note"]
+
+    # Query-param zone_type=general_yard with same baseline -> ADVISORY only via site_change.
+    query_resp = client.post(
+        "/v1/triage",
+        params={"zone_type": "general_yard", "baseline_json": baseline.model_dump_json()},
+        files={"file": ("patrol.png", _png_bytes(), "image/png")},
+    )
+    assert query_resp.status_code == 200
+    query_body = query_resp.json()
+    assert query_body["severity"] == "ADVISORY"
+    assert query_body["operator_action"] == "VERIFY_FEED"
+    assert [f["category"] for f in query_body["findings"]] == ["site_change"]
+
+    # Clear patrol in general_yard without baseline -> CLEAR / LOG_ONLY.
+    clear_resp = client.post(
+        "/v1/triage",
+        params={"zone_type": "general_yard"},
+        files={"file": ("patrol.png", _png_bytes(), "image/png")},
+    )
+    assert clear_resp.status_code == 200
+    assert clear_resp.json()["severity"] == "CLEAR"
+    assert clear_resp.json()["operator_action"] == "LOG_ONLY"
+
+
+def test_triage_validation_errors_corrupt_image_and_limits(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    analyzer = _CountingAnalyzer(
+        AerialCountOutput(
+            people_count=0,
+            vehicle_count=0,
+            two_wheeler_count=0,
+            total_objects=0,
+            lighting="bright",
+        )
+    )
+    client = TestClient(create_app(analyzer=analyzer))
+
+    invalid_zone_query = client.post(
+        "/v1/triage",
+        params={"zone_type": "not_a_zone"},
+        files={"file": ("frame.png", _png_bytes(), "image/png")},
+    )
+    assert invalid_zone_query.status_code == 422
+
+    invalid_zone_form = client.post(
+        "/v1/triage",
+        data={"zone_type": "not_a_zone"},
+        files={"file": ("frame.png", _png_bytes(), "image/png")},
+    )
+    assert invalid_zone_form.status_code == 422
+
+    bad_baseline = client.post(
+        "/v1/triage",
+        data={"baseline_json": '{"people_count": -1}'},
+        files={"file": ("frame.png", _png_bytes(), "image/png")},
+    )
+    assert bad_baseline.status_code == 422
+
+    conflict_zone = client.post(
+        "/v1/triage",
+        params={"zone_type": "tank_farm"},
+        data={"zone_type": "gate_access"},
+        files={"file": ("frame.png", _png_bytes(), "image/png")},
+    )
+    assert conflict_zone.status_code == 400
+    # None of the failed parameter checks should invoke model inference.
+    assert analyzer.calls == 0
+
+    empty = client.post(
+        "/v1/triage",
+        files={"file": ("empty.png", b"", "image/png")},
+    )
+    assert empty.status_code == 400
+    assert "empty" in empty.json()["detail"].lower()
+
+    corrupt = client.post(
+        "/v1/triage",
+        files={"file": ("broken.jpg", b"not-a-valid-image", "image/jpeg")},
+    )
+    assert corrupt.status_code == 400
+    assert corrupt.json()["detail"] == "Invalid or corrupt image file."
+
+    monkeypatch.setenv("AERIAL_VLM_MAX_UPLOAD_MB", "0.0001")
+    oversized = client.post(
+        "/v1/triage",
+        files={"file": ("big.png", b"x" * 2048, "image/png")},
+    )
+    assert oversized.status_code == 413
+
+    monkeypatch.delenv("AERIAL_VLM_MAX_UPLOAD_MB", raising=False)
+    bad_json_client = TestClient(create_app(analyzer=_BadJsonAnalyzer()))
+    parse_err = bad_json_client.post(
+        "/v1/triage",
+        files={"file": ("frame.png", _png_bytes(), "image/png")},
+    )
+    assert parse_err.status_code == 422
+
+
+def test_triage_api_key_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AERIAL_VLM_API_KEY", "secret-skycrew-token")
+    client = TestClient(create_app(analyzer=_OkAnalyzer()))
+    payload: dict[str, Any] = {"file": ("frame.png", _png_bytes(), "image/png")}
+
+    assert client.post("/v1/triage", files=payload).status_code == 401
+    assert (
+        client.post("/v1/triage", files=payload, headers={"X-API-Key": "wrong"}).status_code == 401
+    )
+    assert (
+        client.post(
+            "/v1/triage",
+            files=payload,
+            headers={"X-API-Key": "secret-skycrew-token"},
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/v1/triage",
+            files=payload,
+            headers={"Authorization": "Bearer secret-skycrew-token"},
+        ).status_code
+        == 200
+    )

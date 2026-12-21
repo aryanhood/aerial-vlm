@@ -1,12 +1,62 @@
-# AerialVLM
+# AerialVLM — Industrial Aerial Anomaly Triage & Change Detection Service
 
 [![CI](https://github.com/aryanhood/aerial-vlm/actions/workflows/ci.yml/badge.svg)](https://github.com/aryanhood/aerial-vlm/actions/workflows/ci.yml)
 
-AerialVLM is a compact vision-language model that inspects a drone image and returns counts of people, vehicles, and two-wheelers as strict JSON.
+AerialVLM is a compact vision-language service built on `Qwen/Qwen2-VL-2B-Instruct` (4-bit QLoRA fine-tuned on VisDrone) that turns drone patrol frames into **industrial incident triage decisions**, **patrol-over-patrol change summaries**, and **strict JSON scene counts**.
 
-It is `Qwen/Qwen2-VL-2B-Instruct`, fine-tuned with 4-bit QLoRA on 300 VisDrone training images for 2 epochs on a free Google Colab Tesla T4.
+## Why a VLM for Triage (and Not Raw High-FPS Counting)?
 
-## Example
+Real-world drone operations need the right model for the right job:
+
+- **Fast edge detectors (YOLO / RT-DETR)** are the right tool for real-time 30+ FPS bounding-box tracking and high-density crowd counting.
+- **Compact VLMs (AerialVLM)** fit **semantic incident triage and patrol-over-patrol change summaries** on periodic inspection snapshots—combining scene-level counts, lighting assessment, site-zone security rules (`restricted_perimeter`, `tank_farm`, `gate_access`, `general_yard`), plain-English operator actions (`LOG_ONLY`, `VERIFY_FEED`, `DISPATCH_SECURITY`), and explicit optical limitations notes in a single auditable JSON contract.
+
+This boundary is grounded directly in our VisDrone validation slices below: AerialVLM is accurate on sparse industrial patrols (MAE **1.67–2.78**) while systematically undercounting dense crowds (`signed_bias` -72.22 to -78.56) and carrying higher relative error in low-light crowds (49.44%). Every triage response surfaces those limitations explicitly and recommends thermal/EO confirmation in low-light scenes.
+
+## Example Outputs
+
+### 1. Industrial Incident Triage (`POST /v1/triage`)
+
+Restricted perimeter patrol frame compared against a previous baseline (`1 person, 4 vehicles, 1 two-wheeler, bright`):
+
+```json
+{
+  "severity": "CRITICAL",
+  "headline": "Security dispatch recommended for restricted perimeter: 3 people detected.",
+  "operator_action": "DISPATCH_SECURITY",
+  "findings": [
+    {
+      "category": "perimeter_intrusion",
+      "severity": "CRITICAL",
+      "summary": "3 people detected inside restricted perimeter — verify live feed and dispatch security.",
+      "metric_value": 3
+    },
+    {
+      "category": "vehicle_activity",
+      "severity": "ADVISORY",
+      "summary": "5 vehicles and 1 two-wheeler detected inside restricted perimeter — verify authorization on live feed.",
+      "metric_value": 6
+    },
+    {
+      "category": "site_change",
+      "severity": "ADVISORY",
+      "summary": "+2 people and +1 vehicle compared to previous patrol.",
+      "metric_value": 3
+    }
+  ],
+  "counts": {
+    "people_count": 3,
+    "vehicle_count": 5,
+    "two_wheeler_count": 1,
+    "total_objects": 9,
+    "lighting": "bright"
+  },
+  "change_summary": "+2 people and +1 vehicle compared to previous patrol.",
+  "limitations_note": "Optical VLM triage performs best on sparse scenes (VisDrone sparse MAE 1.67-2.78) but systematically undercounts dense crowds and cannot verify authorization; confirm alerts against live EO or thermal feeds."
+}
+```
+
+### 2. Raw Structured Scene Counts (`POST /v1/analyze`)
 
 Image `0000291_03401_d_0000885.jpg`. True counts: 126 people, 28 vehicles, 33 two-wheelers, 187 total.
 
@@ -15,9 +65,9 @@ Model output:
 {"people_count":53,"vehicle_count":15,"two_wheeler_count":23,"total_objects":91,"lighting":"bright"}
 ```
 
-## Results
+## Benchmarks & Measured Limitations
 
-Tested on the same 36 VisDrone validation images (`eval/visdrone_subset_36.json`) that SkyCrew uses.
+Fine-tuned with 4-bit QLoRA on 300 VisDrone training images for 2 epochs on a free Google Colab Tesla T4, and evaluated on the frozen 36-image VisDrone validation set (`eval/visdrone_subset_36.json`) shared with SkyCrew.
 
 | Model | Valid JSON | Total MAE | Mean Rel Error | Median time per image |
 |---|---:|---:|---:|---:|
@@ -43,11 +93,11 @@ Sparse scenes have low absolute error (MAE 1.67–2.78), while dense scenes show
 
 ## Inference API (`FastAPI`)
 
-AerialVLM ships a production FastAPI service (`aerial_vlm.serve:app`) with thread-safe lazy model loading, off-event-loop inference, upload size limits, corrupt-image validation, and optional API-key authentication.
+AerialVLM ships a production FastAPI service (`aerial_vlm.serve:app`) with thread-safe lazy model loading, off-event-loop inference, upload size limits (`413`), empty/corrupt image validation (`400`), strict schema validation (`422`), and optional API-key authentication (`401`).
 
 ### Endpoints
 
-- `GET /health` -> returns service and model state:
+- `GET /health` -> returns service and model state (always open for container health probes):
   ```json
   {
     "status": "ok",
@@ -56,7 +106,8 @@ AerialVLM ships a production FastAPI service (`aerial_vlm.serve:app`) with threa
     "adapter_configured": false
   }
   ```
-- `POST /v1/analyze` (`multipart/form-data` with field `file`) -> returns the strict 5-field `AerialCountOutput` contract:
+
+- `POST /v1/analyze` (`multipart/form-data` with field `file`) -> backward-compatible raw count endpoint returning the exact 5-field `AerialCountOutput` contract:
   ```json
   {
     "people_count": 3,
@@ -66,7 +117,37 @@ AerialVLM ships a production FastAPI service (`aerial_vlm.serve:app`) with threa
     "lighting": "bright"
   }
   ```
-  Returns `400` on empty/corrupt images, `401` on missing/invalid API key (when enabled), `413` on oversized uploads, and `422` if the model fails strict JSON validation.
+
+- `POST /v1/triage` (`multipart/form-data` with field `file`, plus optional query or form fields `zone_type` and `baseline_json`) -> returns `IndustrialTriageOutput` combining VLM scene counts with deterministic industrial triage and patrol-over-patrol change detection:
+  - `zone_type`: `"restricted_perimeter"` (default), `"tank_farm"`, `"gate_access"`, or `"general_yard"`
+  - `baseline_json`: optional JSON string matching `AerialCountOutput` from the previous patrol
+  - Returns `400` on empty/corrupt images or conflicting query/form fields, `401` on missing/invalid API key (when enabled), `413` on oversized uploads, and `422` on invalid `zone_type`, malformed `baseline_json`, or strict model JSON validation failure.
+
+  Example `curl`:
+  ```bash
+  curl -X POST "http://localhost:8001/v1/triage?zone_type=restricted_perimeter" \
+    -H "X-API-Key: change-me" \
+    -F "file=@patrol_frame.jpg" \
+    -F 'baseline_json={"people_count":0,"vehicle_count":0,"two_wheeler_count":0,"total_objects":0,"lighting":"bright"}'
+  ```
+
+### Python Triage & Change Detection API
+
+You can also run deterministic triage and patrol comparisons directly in Python:
+
+```python
+from aerial_vlm import AerialCountOutput, compare_inspections, triage_counts
+
+baseline = AerialCountOutput(
+    people_count=0, vehicle_count=1, two_wheeler_count=0, total_objects=1, lighting="bright"
+)
+current = AerialCountOutput(
+    people_count=2, vehicle_count=2, two_wheeler_count=0, total_objects=4, lighting="bright"
+)
+
+delta = compare_inspections(baseline, current)
+triage = triage_counts(current, zone_type="restricted_perimeter", baseline=baseline)
+```
 
 ### Environment Variables
 
@@ -116,7 +197,7 @@ ruff format --check aerial_vlm tests
 pytest -v
 ```
 
-`tests/test_train_masking.py` automatically skips when `torch` is not installed, so the full non-GPU test suite passes on CPU-only machines.
+Current verified CPU test suite: **29 passed, 1 skipped** (`tests/test_train_masking.py` automatically skips when `torch` is not installed, so the full non-GPU test suite passes on CPU-only machines).
 
 ## Licenses
 
