@@ -131,12 +131,29 @@ AerialVLM ships a production FastAPI service (`aerial_vlm.serve:app`) with threa
     -F 'baseline_json={"people_count":0,"vehicle_count":0,"two_wheeler_count":0,"total_objects":0,"lighting":"bright"}'
   ```
 
+- `POST /v1/triage/solar` (`application/json`, `SolarThermalTelemetry`, optional query `target_cmms`: `"SAP_PM"` default, `"MAXIMO"`, `"SERVICENOW"`, `"SECURITY_VMS"`) -> returns `SolarThermalTriageOutput` implementing **IEC TS 62446-3** solar PV thermography:
+  - Enforces steady POA irradiance compliance (`>= 600 W/m²`; flags `compliance_valid: false` with an explicit warranty/classification warning when `< 600 W/m²`).
+  - Distinguishes uniform desert dust soiling (`PANEL_SOILING` / `SCHEDULE_CLEANING`) from true electrical and thermal defects (`HOT_CELL` Class 2, `BYPASS_DIODE_FAULT` Class 3, `STRING_DROPOUT`, `COMBINER_BOX_OVERHEAT` fire risk, `INVERTER_OFFLINE`) with structured CMMS `WorkOrderSuggestion` payloads.
+
+- `POST /v1/triage/refinery` (`application/json`, `RefineryInspectionInput`, optional query `target_cmms`, default `"SERVICENOW"`) -> returns `IndustrialTriageOutput` covering flare stack overheat (`flare_overheat`), secondary containment hydrocarbon sheen (`containment_leak`), and restricted refinery zone intrusion (`restricted_intrusion`) with structured CMMS `work_order` routing.
+
+- `POST /v1/triage/batch` (`application/json`, `BatchTriageRequest`) -> returns `BatchTriageOutput`, aggregating multi-waypoint solar thermal, security, and/or refinery survey frames into a single Mission Inspection Report with work orders deduplicated by `(asset_tag, defect_code)` keeping the highest priority (`URGENT` > `HIGH` > `MEDIUM` > `LOW`).
+
 ### Python Triage & Change Detection API
 
-You can also run deterministic triage and patrol comparisons directly in Python:
+You can also run deterministic security, solar thermography, refinery, and batch triage directly in Python:
 
 ```python
-from aerial_vlm import AerialCountOutput, compare_inspections, triage_counts
+from aerial_vlm import (
+    AerialCountOutput,
+    RefineryInspectionInput,
+    SolarThermalTelemetry,
+    aggregate_solar_batch,
+    compare_inspections,
+    triage_counts,
+    triage_refinery,
+    triage_solar_thermal,
+)
 
 baseline = AerialCountOutput(
     people_count=0, vehicle_count=1, two_wheeler_count=0, total_objects=1, lighting="bright"
@@ -147,6 +164,25 @@ current = AerialCountOutput(
 
 delta = compare_inspections(baseline, current)
 triage = triage_counts(current, zone_type="restricted_perimeter", baseline=baseline)
+
+solar = triage_solar_thermal(
+    SolarThermalTelemetry(
+        asset_id="BLOCK-B04-STR-12",
+        max_cell_temp_c=74.0,
+        baseline_module_temp_c=50.0,
+        irradiance_wm2=780.0,
+    )
+)
+refinery = triage_refinery(
+    RefineryInspectionInput(asset_id="FLARE-NORTH-01", flare_temp_c=510.0)
+)
+mission_report = aggregate_solar_batch(
+    [
+        SolarThermalTelemetry(
+            asset_id="BLOCK-B04-STR-12", max_cell_temp_c=74.0, baseline_module_temp_c=50.0
+        )
+    ]
+)
 ```
 
 ### Environment Variables
@@ -197,7 +233,7 @@ ruff format --check aerial_vlm tests
 pytest -v
 ```
 
-Current verified CPU test suite: **29 passed, 1 skipped** (`tests/test_train_masking.py` automatically skips when `torch` is not installed, so the full non-GPU test suite passes on CPU-only machines).
+Current verified CPU test suite: **41 passed, 1 skipped** (`tests/test_train_masking.py` automatically skips when `torch` is not installed, so the full non-GPU test suite passes on CPU-only machines).
 
 ## Licenses
 

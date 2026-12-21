@@ -365,3 +365,223 @@ def test_triage_api_key_auth(monkeypatch: pytest.MonkeyPatch) -> None:
         ).status_code
         == 200
     )
+
+
+def test_v2_solar_and_refinery_endpoints_and_openapi(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    app = create_app()
+    client = TestClient(app)
+
+    openapi = app.openapi()
+    assert "/v1/triage/solar" in openapi["paths"]
+    assert "/v1/triage/refinery" in openapi["paths"]
+    assert "/v1/triage/batch" in openapi["paths"]
+
+    solar_resp = client.post(
+        "/v1/triage/solar",
+        params={"target_cmms": "MAXIMO"},
+        json={
+            "asset_id": "BLOCK-B04-STR-12",
+            "max_cell_temp_c": 73.0,
+            "baseline_module_temp_c": 50.0,
+            "irradiance_wm2": 790.0,
+            "frame_id": "wp-12",
+        },
+    )
+    assert solar_resp.status_code == 200
+    solar_body = solar_resp.json()
+    assert solar_body["standard"] == "IEC TS 62446-3"
+    assert solar_body["compliance_valid"] is True
+    assert solar_body["fault_class"] == "BYPASS_DIODE_FAULT"
+    assert solar_body["severity"] == "CRITICAL"
+    assert solar_body["work_order"]["iec_class"] == "IEC-62446-3-Class-3"
+    assert solar_body["work_order"]["target_cmms"] == "MAXIMO"
+
+    # Non-compliant irradiance (< 600 W/m2)
+    low_irr_resp = client.post(
+        "/v1/triage/solar",
+        json={
+            "asset_id": "BLOCK-B04-STR-13",
+            "max_cell_temp_c": 62.0,
+            "baseline_module_temp_c": 49.0,
+            "irradiance_wm2": 420.0,
+        },
+    )
+    assert low_irr_resp.status_code == 200
+    assert low_irr_resp.json()["compliance_valid"] is False
+    assert low_irr_resp.json()["fault_class"] == "HOT_CELL"
+
+    refinery_resp = client.post(
+        "/v1/triage/refinery",
+        json={
+            "asset_id": "FLARE-STACK-02",
+            "flare_temp_c": 505.0,
+            "flare_baseline_c": 380.0,
+            "containment_sheen_detected": True,
+            "perimeter_people_count": 1,
+        },
+    )
+    assert refinery_resp.status_code == 200
+    ref_body = refinery_resp.json()
+    assert ref_body["severity"] == "CRITICAL"
+    assert ref_body["operator_action"] == "ISOLATE_AND_DISPATCH_CREW"
+    assert ref_body["work_order"]["priority"] == "URGENT"
+    assert ref_body["work_order"]["target_cmms"] == "SERVICENOW"
+
+    # Extra unknown fields rejected strictly (422)
+    bad_solar = client.post(
+        "/v1/triage/solar",
+        json={
+            "asset_id": "A1",
+            "max_cell_temp_c": 55.0,
+            "baseline_module_temp_c": 50.0,
+            "unexpected": 123,
+        },
+    )
+    assert bad_solar.status_code == 422
+
+
+def test_v2_batch_triage_endpoint(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    client = TestClient(create_app())
+
+    solar_frames = [
+        {
+            "asset_id": "BLOCK-B04-STR-12",
+            "max_cell_temp_c": 72.0,
+            "baseline_module_temp_c": 50.0,
+            "irradiance_wm2": 780.0,
+            "frame_id": f"wp-{i}",
+        }
+        for i in range(4)
+    ] + [
+        {
+            "asset_id": "BLOCK-B04-STR-14",
+            "max_cell_temp_c": 51.0,
+            "baseline_module_temp_c": 48.0,
+            "irradiance_wm2": 510.0,
+            "frame_id": "wp-low-irr",
+        }
+    ]
+
+    resp = client.post(
+        "/v1/triage/batch",
+        json={"solar_frames": solar_frames, "target_cmms": "SAP_PM"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_frames"] == 5
+    assert body["valid_compliance_frames"] == 4
+    assert body["critical_count"] == 4
+    assert body["clear_count"] == 1
+    assert body["overall_severity"] == "CRITICAL"
+    assert len(body["deduplicated_work_orders"]) == 1
+    assert body["deduplicated_work_orders"][0]["asset_tag"] == "BLOCK-B04-STR-12"
+    assert body["deduplicated_work_orders"][0]["defect_code"] == "BYPASS_DIODE_FAULT"
+
+    empty_batch = client.post("/v1/triage/batch", json={})
+    assert empty_batch.status_code == 422
+
+
+def test_v2_batch_triage_security_and_refinery_endpoint(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    client = TestClient(create_app())
+
+    resp = client.post(
+        "/v1/triage/batch",
+        json={
+            "security_frames": [
+                {
+                    "asset_id": "PERIMETER-WEST",
+                    "zone_type": "restricted_perimeter",
+                    "counts": {
+                        "people_count": 2,
+                        "vehicle_count": 0,
+                        "two_wheeler_count": 0,
+                        "total_objects": 2,
+                        "lighting": "bright",
+                    },
+                },
+                {
+                    "asset_id": "PERIMETER-WEST",
+                    "zone_type": "restricted_perimeter",
+                    "counts": {
+                        "people_count": 1,
+                        "vehicle_count": 1,
+                        "two_wheeler_count": 0,
+                        "total_objects": 2,
+                        "lighting": "bright",
+                    },
+                },
+            ],
+            "refinery_frames": [
+                {
+                    "asset_id": "TANK-B02",
+                    "containment_sheen_detected": True,
+                }
+            ],
+        },
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total_frames"] == 3
+    assert body["critical_count"] == 3
+    assert body["overall_severity"] == "CRITICAL"
+    assert len(body["deduplicated_work_orders"]) == 2
+    by_asset = {wo["asset_tag"]: wo for wo in body["deduplicated_work_orders"]}
+    assert by_asset["PERIMETER-WEST"]["target_cmms"] == "SECURITY_VMS"
+    assert by_asset["TANK-B02"]["target_cmms"] == "SERVICENOW"
+    assert by_asset["TANK-B02"]["defect_code"] == "CONTAINMENT_LEAK"
+
+
+def test_v2_industrial_endpoints_api_key_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AERIAL_VLM_API_KEY", "secret-skycrew-token")
+    client = TestClient(create_app())
+
+    endpoints_and_payloads: list[tuple[str, dict[str, Any]]] = [
+        (
+            "/v1/triage/solar",
+            {
+                "asset_id": "BLOCK-A01",
+                "max_cell_temp_c": 52.0,
+                "baseline_module_temp_c": 49.0,
+            },
+        ),
+        (
+            "/v1/triage/refinery",
+            {
+                "asset_id": "TANK-01",
+                "flare_temp_c": 390.0,
+            },
+        ),
+        (
+            "/v1/triage/batch",
+            {
+                "solar_frames": [
+                    {
+                        "asset_id": "BLOCK-A01",
+                        "max_cell_temp_c": 52.0,
+                        "baseline_module_temp_c": 49.0,
+                    }
+                ]
+            },
+        ),
+    ]
+
+    for path, body in endpoints_and_payloads:
+        assert client.post(path, json=body).status_code == 401
+        assert client.post(path, json=body, headers={"X-API-Key": "wrong"}).status_code == 401
+        assert (
+            client.post(path, json=body, headers={"X-API-Key": "secret-skycrew-token"}).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                path,
+                json=body,
+                headers={"Authorization": "Bearer secret-skycrew-token"},
+            ).status_code
+            == 200
+        )

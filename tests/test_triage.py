@@ -5,11 +5,22 @@ from pydantic import ValidationError
 
 from aerial_vlm import (
     AerialCountOutput,
+    BatchTriageOutput,
+    BatchTriageRequest,
     IndustrialTriageOutput,
     InspectionDelta,
+    RefineryInspectionInput,
+    SecurityFrameInput,
+    SolarThermalTelemetry,
+    SolarThermalTriageOutput,
     TriageFinding,
+    WorkOrderSuggestion,
+    aggregate_batch,
+    aggregate_solar_batch,
     compare_inspections,
     triage_counts,
+    triage_refinery,
+    triage_solar_thermal,
 )
 
 
@@ -176,3 +187,392 @@ def test_triage_rejects_invalid_zone_and_extra_model_fields() -> None:
             summary="Dim scene.",
             extra_field=True,  # type: ignore[call-arg]
         )
+
+
+def test_solar_irradiance_compliance_iec_62446_3() -> None:
+    valid_frame = SolarThermalTelemetry(
+        asset_id="BLOCK-A01-STR-01",
+        max_cell_temp_c=52.0,
+        baseline_module_temp_c=48.0,
+        irradiance_wm2=600.0,
+    )
+    valid_res = triage_solar_thermal(valid_frame)
+    assert isinstance(valid_res, SolarThermalTriageOutput)
+    assert valid_res.standard == "IEC TS 62446-3"
+    assert valid_res.compliance_valid is True
+    assert "600" in valid_res.compliance_note
+    assert valid_res.severity == "CLEAR"
+    assert valid_res.fault_class == "NONE"
+    assert valid_res.operator_action == "LOG_ONLY"
+    assert valid_res.delta_t_c == 4.0
+    assert valid_res.work_order is None
+
+    low_irradiance_hot = SolarThermalTelemetry(
+        asset_id="BLOCK-A01-STR-02",
+        max_cell_temp_c=64.0,
+        baseline_module_temp_c=50.0,
+        irradiance_wm2=480.0,
+    )
+    invalid_res = triage_solar_thermal(low_irradiance_hot)
+    assert invalid_res.compliance_valid is False
+    assert "600 W/m²" in invalid_res.compliance_note
+    assert invalid_res.fault_class == "HOT_CELL"
+    assert invalid_res.severity == "ADVISORY"
+    assert any(f.category == "irradiance_compliance" for f in invalid_res.findings)
+    assert invalid_res.work_order is not None
+    assert "600 W/m²" in invalid_res.work_order.summary
+
+
+def test_solar_uniform_dust_soiling_vs_hot_cell_and_bypass_diode() -> None:
+    soiled = SolarThermalTelemetry(
+        asset_id="BLOCK-B04-STR-10",
+        max_cell_temp_c=53.0,
+        baseline_module_temp_c=48.0,
+        irradiance_wm2=820.0,
+        soiling_index=0.62,
+    )
+    soil_res = triage_solar_thermal(soiled)
+    assert soil_res.compliance_valid is True
+    assert soil_res.fault_class == "PANEL_SOILING"
+    assert soil_res.severity == "ADVISORY"
+    assert soil_res.operator_action == "SCHEDULE_CLEANING"
+    assert soil_res.delta_t_c == 5.0
+    assert soil_res.work_order is not None
+    assert soil_res.work_order.defect_code == "PANEL_SOILING"
+    assert soil_res.work_order.priority == "LOW"
+    assert soil_res.work_order.iec_class is None
+
+    hot_cell = SolarThermalTelemetry(
+        asset_id="BLOCK-B04-STR-11",
+        max_cell_temp_c=63.5,
+        baseline_module_temp_c=49.0,
+        irradiance_wm2=810.0,
+        soiling_index=0.55,
+    )
+    hot_res = triage_solar_thermal(hot_cell, target_cmms="MAXIMO")
+    assert hot_res.fault_class == "HOT_CELL"
+    assert hot_res.severity == "ADVISORY"
+    assert hot_res.operator_action == "CREATE_CMMS_WORK_ORDER"
+    assert hot_res.delta_t_c == 14.5
+    assert hot_res.work_order is not None
+    assert hot_res.work_order.iec_class == "IEC-62446-3-Class-2"
+    assert hot_res.work_order.priority == "MEDIUM"
+    assert hot_res.work_order.target_cmms == "MAXIMO"
+
+    bypass_diode = SolarThermalTelemetry(
+        asset_id="BLOCK-B04-STR-12",
+        max_cell_temp_c=74.0,
+        baseline_module_temp_c=50.0,
+        irradiance_wm2=850.0,
+    )
+    diode_res = triage_solar_thermal(bypass_diode)
+    assert diode_res.fault_class == "BYPASS_DIODE_FAULT"
+    assert diode_res.severity == "CRITICAL"
+    assert diode_res.operator_action == "CREATE_CMMS_WORK_ORDER"
+    assert diode_res.delta_t_c == 24.0
+    assert diode_res.work_order is not None
+    assert diode_res.work_order.iec_class == "IEC-62446-3-Class-3"
+    assert diode_res.work_order.priority == "HIGH"
+    assert diode_res.work_order.target_cmms == "SAP_PM"
+
+
+def test_solar_electrical_and_fire_risk_fault_hierarchy() -> None:
+    string_drop = triage_solar_thermal(
+        SolarThermalTelemetry(
+            asset_id="BLOCK-C02-STR-04",
+            max_cell_temp_c=55.0,
+            baseline_module_temp_c=50.0,
+            string_voltage_drop_pct=28.5,
+        )
+    )
+    assert string_drop.fault_class == "STRING_DROPOUT"
+    assert string_drop.severity == "CRITICAL"
+    assert string_drop.operator_action == "ISOLATE_AND_DISPATCH_CREW"
+    assert string_drop.work_order is not None
+    assert string_drop.work_order.priority == "HIGH"
+
+    combiner_fire = triage_solar_thermal(
+        SolarThermalTelemetry(
+            asset_id="BLOCK-C02-CB-01",
+            max_cell_temp_c=65.0,
+            baseline_module_temp_c=50.0,
+            combiner_box_temp_c=78.0,
+            string_voltage_drop_pct=25.0,
+        )
+    )
+    assert combiner_fire.fault_class == "COMBINER_BOX_OVERHEAT"
+    assert combiner_fire.severity == "CRITICAL"
+    assert combiner_fire.operator_action == "ISOLATE_AND_DISPATCH_CREW"
+    assert combiner_fire.work_order is not None
+    assert combiner_fire.work_order.priority == "URGENT"
+    assert "fire" in combiner_fire.headline.lower()
+
+    inverter_down = triage_solar_thermal(
+        SolarThermalTelemetry(
+            asset_id="INV-07",
+            max_cell_temp_c=50.0,
+            baseline_module_temp_c=48.0,
+            combiner_box_temp_c=80.0,
+            inverter_offline=True,
+        )
+    )
+    assert inverter_down.fault_class == "INVERTER_OFFLINE"
+    assert inverter_down.severity == "CRITICAL"
+    assert inverter_down.operator_action == "ISOLATE_AND_DISPATCH_CREW"
+    assert inverter_down.work_order is not None
+    assert inverter_down.work_order.priority == "URGENT"
+    assert inverter_down.work_order.defect_code == "INVERTER_OFFLINE"
+
+
+def test_refinery_triage_flare_leak_intrusion_and_clear() -> None:
+    clear_res = triage_refinery(
+        RefineryInspectionInput(
+            asset_id="FLARE-NORTH-01",
+            flare_temp_c=395.0,
+            flare_baseline_c=380.0,
+        )
+    )
+    assert clear_res.severity == "CLEAR"
+    assert clear_res.operator_action == "LOG_ONLY"
+    assert clear_res.findings == []
+    assert clear_res.work_order is None
+
+    flare_crit = triage_refinery(
+        RefineryInspectionInput(
+            asset_id="FLARE-NORTH-01",
+            flare_temp_c=510.0,
+            flare_baseline_c=380.0,
+        )
+    )
+    assert flare_crit.severity == "CRITICAL"
+    assert flare_crit.operator_action == "ISOLATE_AND_DISPATCH_CREW"
+    assert [f.category for f in flare_crit.findings] == ["flare_overheat"]
+    assert flare_crit.work_order is not None
+    assert flare_crit.work_order.defect_code == "FLARE_OVERHEAT"
+    assert flare_crit.work_order.priority == "URGENT"
+    assert flare_crit.work_order.target_cmms == "SERVICENOW"
+
+    leak_and_intrusion = triage_refinery(
+        RefineryInspectionInput(
+            asset_id="TANK-FARM-04",
+            containment_sheen_detected=True,
+            perimeter_people_count=2,
+        ),
+        target_cmms="MAXIMO",
+    )
+    assert leak_and_intrusion.severity == "CRITICAL"
+    assert leak_and_intrusion.operator_action == "ISOLATE_AND_DISPATCH_CREW"
+    assert {f.category for f in leak_and_intrusion.findings} == {
+        "containment_leak",
+        "restricted_intrusion",
+    }
+    assert leak_and_intrusion.counts.people_count == 2
+    assert leak_and_intrusion.work_order is not None
+    assert leak_and_intrusion.work_order.defect_code == "CONTAINMENT_LEAK"
+    assert leak_and_intrusion.work_order.priority == "URGENT"
+    assert leak_and_intrusion.work_order.target_cmms == "MAXIMO"
+
+    intrusion_only = triage_refinery(
+        RefineryInspectionInput(
+            asset_id="GATE-REFINERY-EAST",
+            perimeter_people_count=1,
+        )
+    )
+    assert intrusion_only.severity == "CRITICAL"
+    assert intrusion_only.operator_action == "DISPATCH_SECURITY"
+    assert intrusion_only.work_order is not None
+    assert intrusion_only.work_order.defect_code == "RESTRICTED_INTRUSION"
+    assert intrusion_only.work_order.priority == "HIGH"
+
+
+def test_batch_solar_deduplication_across_50_frames() -> None:
+    frames: list[SolarThermalTelemetry] = []
+    # 30 clear compliant frames
+    for idx in range(30):
+        frames.append(
+            SolarThermalTelemetry(
+                asset_id=f"BLOCK-A-STR-{idx:02d}",
+                max_cell_temp_c=49.0,
+                baseline_module_temp_c=46.0,
+                irradiance_wm2=780.0,
+                frame_id=f"f-clear-{idx}",
+            )
+        )
+    # 5 duplicate frames of the same hot cell asset
+    for idx in range(5):
+        frames.append(
+            SolarThermalTelemetry(
+                asset_id="BLOCK-B-STR-07",
+                max_cell_temp_c=61.0,
+                baseline_module_temp_c=48.0,
+                irradiance_wm2=760.0,
+                frame_id=f"f-hot-{idx}",
+            )
+        )
+    # 5 duplicate frames of the same bypass diode fault (2 with low irradiance)
+    for idx in range(5):
+        frames.append(
+            SolarThermalTelemetry(
+                asset_id="BLOCK-B-STR-12",
+                max_cell_temp_c=74.0,
+                baseline_module_temp_c=50.0,
+                irradiance_wm2=520.0 if idx < 2 else 800.0,
+                frame_id=f"f-diode-{idx}",
+            )
+        )
+    # 5 duplicate frames of combiner box fire risk
+    for idx in range(5):
+        frames.append(
+            SolarThermalTelemetry(
+                asset_id="BLOCK-C-CB-02",
+                max_cell_temp_c=54.0,
+                baseline_module_temp_c=48.0,
+                combiner_box_temp_c=82.0,
+                irradiance_wm2=810.0,
+                frame_id=f"f-cb-{idx}",
+            )
+        )
+    # 5 duplicate frames of uniform dust soiling
+    for idx in range(5):
+        frames.append(
+            SolarThermalTelemetry(
+                asset_id="BLOCK-D-STR-01",
+                max_cell_temp_c=51.0,
+                baseline_module_temp_c=47.0,
+                soiling_index=0.58,
+                irradiance_wm2=790.0,
+                frame_id=f"f-soil-{idx}",
+            )
+        )
+
+    assert len(frames) == 50
+    report = aggregate_solar_batch(frames, target_cmms="SAP_PM")
+    assert isinstance(report, BatchTriageOutput)
+    assert report.total_frames == 50
+    assert report.valid_compliance_frames == 48
+    assert report.critical_count == 10
+    assert report.advisory_count == 10
+    assert report.clear_count == 30
+    assert report.overall_severity == "CRITICAL"
+    assert len(report.frame_results) == 50
+    # 20 defective frames across 4 unique (asset_tag, defect_code) pairs -> 4 deduplicated work orders
+    assert len(report.deduplicated_work_orders) == 4
+    # Sorted by descending priority: URGENT -> HIGH -> MEDIUM -> LOW
+    assert [wo.priority for wo in report.deduplicated_work_orders] == [
+        "URGENT",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+    ]
+    assert [wo.defect_code for wo in report.deduplicated_work_orders] == [
+        "COMBINER_BOX_OVERHEAT",
+        "BYPASS_DIODE_FAULT",
+        "HOT_CELL",
+        "PANEL_SOILING",
+    ]
+
+
+def test_batch_deduplication_keeps_highest_priority_for_same_asset_and_defect() -> None:
+    req = BatchTriageRequest(
+        refinery_frames=[
+            RefineryInspectionInput(
+                asset_id="FLARE-01",
+                flare_temp_c=440.0,  # +60C -> MEDIUM advisory
+                flare_baseline_c=380.0,
+            ),
+            RefineryInspectionInput(
+                asset_id="FLARE-01",
+                flare_temp_c=505.0,  # +125C -> URGENT critical
+                flare_baseline_c=380.0,
+            ),
+        ],
+        security_frames=[
+            SecurityFrameInput(
+                asset_id="NORTH-FENCE",
+                zone_type="restricted_perimeter",
+                counts=_counts(people=2),
+            ),
+            SecurityFrameInput(
+                asset_id="NORTH-FENCE",
+                zone_type="restricted_perimeter",
+                counts=_counts(people=3),
+            ),
+        ],
+    )
+    report = aggregate_batch(req)
+    assert report.total_frames == 4
+    assert report.critical_count == 3
+    assert report.advisory_count == 1
+    assert len(report.deduplicated_work_orders) == 2
+
+    flare_wo = next(wo for wo in report.deduplicated_work_orders if wo.asset_tag == "FLARE-01")
+    assert flare_wo.defect_code == "FLARE_OVERHEAT"
+    assert flare_wo.priority == "URGENT"
+    assert flare_wo.target_cmms == "SERVICENOW"
+
+    sec_wo = next(wo for wo in report.deduplicated_work_orders if wo.asset_tag == "NORTH-FENCE")
+    assert sec_wo.defect_code == "PERIMETER_INTRUSION"
+    assert sec_wo.priority == "URGENT"
+    assert sec_wo.target_cmms == "SECURITY_VMS"
+
+
+def test_v2_models_strict_validation() -> None:
+    with pytest.raises(ValidationError):
+        SolarThermalTelemetry(
+            asset_id="A1",
+            max_cell_temp_c=60.0,
+            baseline_module_temp_c=50.0,
+            soiling_index=1.5,
+        )
+
+    with pytest.raises(ValidationError):
+        WorkOrderSuggestion(
+            asset_tag="A1",
+            defect_code="HOT_CELL",
+            priority="MEDIUM",
+            target_cmms="SAP_PM",
+            summary="Check cell",
+            recommended_crew="Crew A",
+            unknown_field="nope",  # type: ignore[call-arg]
+        )
+
+    with pytest.raises(ValidationError):
+        BatchTriageRequest()
+
+
+def test_solar_low_irradiance_clear_frame_and_empty_batch_edge_cases() -> None:
+    clear_low_irr = triage_solar_thermal(
+        SolarThermalTelemetry(
+            asset_id="BLOCK-E01-STR-01",
+            max_cell_temp_c=48.0,
+            baseline_module_temp_c=45.0,
+            irradiance_wm2=450.0,
+        )
+    )
+    assert clear_low_irr.compliance_valid is False
+    assert "600 W/m²" in clear_low_irr.compliance_note
+    assert clear_low_irr.fault_class == "NONE"
+    assert clear_low_irr.severity == "CLEAR"
+    assert clear_low_irr.operator_action == "LOG_ONLY"
+    assert clear_low_irr.findings == []
+    assert clear_low_irr.work_order is None
+
+    empty_report = aggregate_solar_batch([])
+    assert empty_report.total_frames == 0
+    assert empty_report.valid_compliance_frames == 0
+    assert empty_report.overall_severity == "CLEAR"
+    assert empty_report.deduplicated_work_orders == []
+
+    noncompliant_clear_batch = aggregate_solar_batch(
+        [
+            SolarThermalTelemetry(
+                asset_id="BLOCK-E01-STR-01",
+                max_cell_temp_c=48.0,
+                baseline_module_temp_c=45.0,
+                irradiance_wm2=450.0,
+            )
+        ]
+    )
+    assert noncompliant_clear_batch.overall_severity == "CLEAR"
+    assert noncompliant_clear_batch.valid_compliance_frames == 0
+    assert "600 W/m²" in noncompliant_clear_batch.top_headline

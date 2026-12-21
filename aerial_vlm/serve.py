@@ -15,7 +15,20 @@ from pydantic import ValidationError
 
 from aerial_vlm.schema import AerialCountOutput
 from aerial_vlm.tool import Analyzer, analyze_aerial_image
-from aerial_vlm.triage import IndustrialTriageOutput, ZoneType, triage_counts
+from aerial_vlm.triage import (
+    BatchTriageOutput,
+    BatchTriageRequest,
+    IndustrialTriageOutput,
+    RefineryInspectionInput,
+    SolarThermalTelemetry,
+    SolarThermalTriageOutput,
+    TargetCMMS,
+    ZoneType,
+    aggregate_batch,
+    triage_counts,
+    triage_refinery,
+    triage_solar_thermal,
+)
 
 DEFAULT_MODEL_ID = "Qwen/Qwen2-VL-2B-Instruct"
 DEFAULT_MAX_IMAGE_SIDE = 1024
@@ -237,6 +250,36 @@ def create_app(analyzer: Analyzer | None = None) -> FastAPI:
         )
         counts = await _run_image_analysis(file)
         return triage_counts(counts, zone_type=resolved_zone, baseline=baseline)
+
+    @app.post(
+        "/v1/triage/solar",
+        response_model=SolarThermalTriageOutput,
+        dependencies=[Depends(_verify_api_key)],
+    )
+    def triage_solar(
+        payload: SolarThermalTelemetry,
+        target_cmms: Annotated[TargetCMMS, Query()] = "SAP_PM",
+    ) -> SolarThermalTriageOutput:
+        return triage_solar_thermal(payload, target_cmms=target_cmms)
+
+    @app.post(
+        "/v1/triage/refinery",
+        response_model=IndustrialTriageOutput,
+        dependencies=[Depends(_verify_api_key)],
+    )
+    def triage_refinery_endpoint(
+        payload: RefineryInspectionInput,
+        target_cmms: Annotated[TargetCMMS, Query()] = "SERVICENOW",
+    ) -> IndustrialTriageOutput:
+        return triage_refinery(payload, target_cmms=target_cmms)
+
+    @app.post(
+        "/v1/triage/batch",
+        response_model=BatchTriageOutput,
+        dependencies=[Depends(_verify_api_key)],
+    )
+    def triage_batch(payload: BatchTriageRequest) -> BatchTriageOutput:
+        return aggregate_batch(payload)
 
     return app
 
