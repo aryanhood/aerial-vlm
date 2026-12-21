@@ -1,8 +1,10 @@
 # AerialVLM
 
-AerialVLM is a small vision model that looks at a drone photo and returns counts of people, vehicles and two-wheelers as strict JSON.
+[![CI](https://github.com/aryanhood/aerial-vlm/actions/workflows/ci.yml/badge.svg)](https://github.com/aryanhood/aerial-vlm/actions/workflows/ci.yml)
 
-It is Qwen2-VL-2B-Instruct, fine-tuned with 4-bit QLoRA on 300 VisDrone training images for 2 epochs on a free Google Colab Tesla T4.
+AerialVLM is a compact vision-language model that inspects a drone image and returns counts of people, vehicles, and two-wheelers as strict JSON.
+
+It is `Qwen/Qwen2-VL-2B-Instruct`, fine-tuned with 4-bit QLoRA on 300 VisDrone training images for 2 epochs on a free Google Colab Tesla T4.
 
 ## Example
 
@@ -15,23 +17,106 @@ Model output:
 
 ## Results
 
-Tested on the same 36 VisDrone validation images that SkyCrew uses.
+Tested on the same 36 VisDrone validation images (`eval/visdrone_subset_36.json`) that SkyCrew uses.
 
-| Model | Valid JSON | Total MAE | Median time per image |
-|---|---:|---:|---:|
-| Qwen2-VL-2B base (4-bit) | 8.33% | 38.67 (on 3 valid answers) | 4.02 s |
-| Qwen2-VL-2B + QLoRA (4-bit) | 100.00% | 40.03 | 4.90 s |
-| Gemini (SkyCrew baseline) | 100.00% | 45.67 | 2.40 s |
+| Model | Valid JSON | Total MAE | Mean Rel Error | Median time per image |
+|---|---:|---:|---:|---:|
+| Qwen2-VL-2B base (4-bit) | 8.33% | 38.67 (on 3 valid answers) | 51.34% | 4.02 s |
+| Qwen2-VL-2B + QLoRA (4-bit) | 100.00% | 40.03 | 41.50% | 4.90 s |
+| Gemini (SkyCrew baseline) | 100.00% | 45.67 | 37.04% | 2.40 s |
 
-On a Tesla T4, 4-bit mode uses 2126.3 MB of GPU memory instead of 4405.0 MB in FP16 (51.7% less). It is slower: 4.91 s per image instead of 2.78 s.
+On a Tesla T4 (`results/benchmark_t4.json`), 4-bit NF4 mode uses 2126.3 MB peak allocated GPU memory instead of 4405.0 MB in FP16 (51.7% reduction), at 4.91 s median latency per image vs 2.78 s in FP16.
 
-## Run it in 3 steps
+### Scene-Bias Summary (Fine-Tuned QLoRA 4-bit)
+
+From `results/eval_finetuned.json` across the 4 balanced scene slices (9 images per slice):
+
+| Slice | Images | Valid JSON | Total MAE | Signed Bias | Mean Rel Error | p50 Latency |
+|---|---:|---:|---:|---:|---:|---:|
+| `bright_sparse` | 9 | 100.00% | 2.78 | +2.33 | 58.00% | 4.77 s |
+| `bright_crowded` | 9 | 100.00% | 77.11 | -72.22 | 33.19% | 5.10 s |
+| `darker_sparse` | 9 | 100.00% | 1.67 | +0.33 | 25.36% | 4.64 s |
+| `darker_crowded` | 9 | 100.00% | 78.56 | -78.56 | 49.44% | 4.89 s |
+| **Overall** | **36** | **100.00%** | **40.03** | **-37.03** | **41.50%** | **4.90 s** |
+
+Sparse scenes have low absolute error (MAE 1.67–2.78), while dense scenes show systematic undercounting (`signed_bias` -72.22 on `bright_crowded` and -78.56 on `darker_crowded`), with higher relative error in low-light crowds (49.44% vs 33.19%).
+
+## Inference API (`FastAPI`)
+
+AerialVLM ships a production FastAPI service (`aerial_vlm.serve:app`) with thread-safe lazy model loading, off-event-loop inference, upload size limits, corrupt-image validation, and optional API-key authentication.
+
+### Endpoints
+
+- `GET /health` -> returns service and model state:
+  ```json
+  {
+    "status": "ok",
+    "model_loaded": false,
+    "model_id": "Qwen/Qwen2-VL-2B-Instruct",
+    "adapter_configured": false
+  }
+  ```
+- `POST /v1/analyze` (`multipart/form-data` with field `file`) -> returns the strict 5-field `AerialCountOutput` contract:
+  ```json
+  {
+    "people_count": 3,
+    "vehicle_count": 5,
+    "two_wheeler_count": 1,
+    "total_objects": 9,
+    "lighting": "bright"
+  }
+  ```
+  Returns `400` on empty/corrupt images, `401` on missing/invalid API key (when enabled), `413` on oversized uploads, and `422` if the model fails strict JSON validation.
+
+### Environment Variables
+
+| Variable | Default | Description |
+|---|---|---|
+| `AERIAL_VLM_MODEL_ID` | `Qwen/Qwen2-VL-2B-Instruct` | Hugging Face model ID or local model path |
+| `AERIAL_VLM_ADAPTER_PATH` | *(unset)* | Optional path to QLoRA PEFT adapter directory |
+| `AERIAL_VLM_LOAD_IN_4BIT` | `true` | Enable 4-bit NF4 quantization (`1`, `true`, `yes`) |
+| `AERIAL_VLM_MAX_IMAGE_SIDE` | `1024` | Max image width/height before inference resize |
+| `AERIAL_VLM_MAX_NEW_TOKENS` | `128` | Max generated tokens per request |
+| `AERIAL_VLM_API_KEY` | *(unset)* | Optional API key (`X-API-Key` or `Authorization: Bearer <key>`); open when unset |
+| `AERIAL_VLM_MAX_UPLOAD_MB` | `15` | Maximum accepted image upload size in MB |
+
+### Run Locally or with Docker
+
+```bash
+# Local server (add ",ml" for GPU model weights)
+pip install -e ".[serve,ml]"
+uvicorn aerial_vlm.serve:app --host 0.0.0.0 --port 8001
+
+# Docker (pass --build-arg INSTALL_ML=true for full ML dependencies)
+docker build -t aerial-vlm .
+docker run --rm -p 8001:8001 \
+  -e AERIAL_VLM_MODEL_ID=Qwen/Qwen2-VL-2B-Instruct \
+  -e AERIAL_VLM_API_KEY=change-me \
+  aerial-vlm
+```
+
+## Reproduce Training & Benchmarks on Colab
 
 1. Open [notebooks/run_on_colab.ipynb](notebooks/run_on_colab.ipynb) in Google Colab.
-2. Choose Runtime, then Change runtime type, then T4 GPU.
-3. Run cells 1 to 6 in order. Cell 6 saves the `results/*.json` files.
+2. Choose **Runtime -> Change runtime type -> T4 GPU**.
+3. Run cells 1 to 6 in order:
+   - Cell 1 installs `.[ml]` and verifies the T4 GPU.
+   - Cell 2 downloads VisDrone train/val splits and writes the leakage-checked 300-image training JSONL.
+   - Cell 3 evaluates the base model and writes `results/eval_base.json`.
+   - Cell 4 runs 4-bit QLoRA fine-tuning (2 epochs, seed 42).
+   - Cell 5 evaluates the fine-tuned adapter and writes `results/eval_finetuned.json`, `results/samples.json`, and `results/comparison.json`.
+   - Cell 6 runs the FP16 vs 4-bit VRAM/latency benchmark (`results/benchmark_t4.json`) and packs all `results/*.json` files into `results/aerial_vlm_results.zip`.
 
-To run the tests on a normal computer: `pip install -e ".[dev]"` and then `pytest -v`.
+## Local Development & Tests
+
+```bash
+pip install -e ".[dev]"
+ruff check aerial_vlm tests
+ruff format --check aerial_vlm tests
+pytest -v
+```
+
+`tests/test_train_masking.py` automatically skips when `torch` is not installed, so the full non-GPU test suite passes on CPU-only machines.
 
 ## Licenses
 
@@ -39,4 +124,4 @@ Code: [MIT](LICENSE). VisDrone2019-DET dataset: CC BY-NC-SA 3.0, non-commercial 
 
 ## Built with
 
-Python, PyTorch, Hugging Face Transformers, PEFT, bitsandbytes, Pydantic, Google Colab.
+Python, PyTorch, Hugging Face Transformers, PEFT, bitsandbytes, Pydantic, FastAPI, Google Colab.

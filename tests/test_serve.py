@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import io
+from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
+import aerial_vlm.model as model_mod
+from aerial_vlm.model import ModelConfig
 from aerial_vlm.schema import AerialCountOutput, ParseError
 from aerial_vlm.serve import create_app
 
@@ -26,15 +30,26 @@ class _BadJsonAnalyzer:
         raise ParseError("Invalid JSON from model", "not json")
 
 
-def _png_bytes() -> bytes:
+def _png_bytes(size: tuple[int, int] = (32, 32)) -> bytes:
     buf = io.BytesIO()
-    Image.new("RGB", (32, 32)).save(buf, format="PNG")
+    Image.new("RGB", size, color=(120, 140, 160)).save(buf, format="PNG")
     return buf.getvalue()
 
 
-def test_health_and_analyze_success() -> None:
+def test_health_and_analyze_success(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    monkeypatch.delenv("AERIAL_VLM_MODEL_ID", raising=False)
+    monkeypatch.delenv("AERIAL_VLM_ADAPTER_PATH", raising=False)
+
     client = TestClient(create_app(analyzer=_OkAnalyzer()))
-    assert client.get("/health").json() == {"status": "ok"}
+    health = client.get("/health")
+    assert health.status_code == 200
+    assert health.json() == {
+        "status": "ok",
+        "model_loaded": True,
+        "model_id": "Qwen/Qwen2-VL-2B-Instruct",
+        "adapter_configured": False,
+    }
 
     resp = client.post(
         "/v1/analyze",
@@ -50,10 +65,125 @@ def test_health_and_analyze_success() -> None:
     }
 
 
-def test_analyze_returns_422_on_parse_error_with_zero_repair() -> None:
+def test_default_analyzer_env_wiring_and_lazy_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    monkeypatch.setenv("AERIAL_VLM_MODEL_ID", "org/custom-qwen2-vl")
+    monkeypatch.setenv("AERIAL_VLM_ADAPTER_PATH", "/models/lora-adapter")
+    monkeypatch.setenv("AERIAL_VLM_LOAD_IN_4BIT", "false")
+    monkeypatch.setenv("AERIAL_VLM_MAX_IMAGE_SIDE", "768")
+    monkeypatch.setenv("AERIAL_VLM_MAX_NEW_TOKENS", "64")
+
+    captured_configs: list[ModelConfig] = []
+
+    class _FakeAerialVLM:
+        def __init__(self, config: ModelConfig | None = None) -> None:
+            self.config = config or ModelConfig()
+            captured_configs.append(self.config)
+
+        def analyze(self, image: Image.Image) -> tuple[AerialCountOutput, str]:
+            return _OkAnalyzer().analyze(image)
+
+    monkeypatch.setattr(model_mod, "AerialVLM", _FakeAerialVLM)
+
+    client = TestClient(create_app())
+
+    before = client.get("/health").json()
+    assert before == {
+        "status": "ok",
+        "model_loaded": False,
+        "model_id": "org/custom-qwen2-vl",
+        "adapter_configured": True,
+    }
+
+    for _ in range(2):
+        resp = client.post(
+            "/v1/analyze",
+            files={"file": ("frame.png", _png_bytes(), "image/png")},
+        )
+        assert resp.status_code == 200
+
+    assert len(captured_configs) == 1
+    cfg = captured_configs[0]
+    assert cfg.model_id == "org/custom-qwen2-vl"
+    assert cfg.adapter_path == "/models/lora-adapter"
+    assert cfg.load_in_4bit is False
+    assert cfg.resize_max_dim == 768
+    assert cfg.max_new_tokens == 64
+
+    after = client.get("/health").json()
+    assert after == {
+        "status": "ok",
+        "model_loaded": True,
+        "model_id": "org/custom-qwen2-vl",
+        "adapter_configured": True,
+    }
+
+
+def test_analyze_returns_422_on_parse_error_with_zero_repair(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
     client = TestClient(create_app(analyzer=_BadJsonAnalyzer()))
     resp = client.post(
         "/v1/analyze",
         files={"file": ("frame.png", _png_bytes(), "image/png")},
     )
     assert resp.status_code == 422
+
+
+def test_analyze_rejects_empty_corrupt_and_oversized_uploads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    client = TestClient(create_app(analyzer=_OkAnalyzer()))
+
+    empty_resp = client.post(
+        "/v1/analyze",
+        files={"file": ("empty.png", b"", "image/png")},
+    )
+    assert empty_resp.status_code == 400
+    assert "empty" in empty_resp.json()["detail"].lower()
+
+    corrupt_resp = client.post(
+        "/v1/analyze",
+        files={"file": ("broken.jpg", b"not-a-valid-image", "image/jpeg")},
+    )
+    assert corrupt_resp.status_code == 400
+    assert corrupt_resp.json()["detail"] == "Invalid or corrupt image file."
+
+    monkeypatch.setenv("AERIAL_VLM_MAX_UPLOAD_MB", "0.0001")
+    oversized_resp = client.post(
+        "/v1/analyze",
+        files={"file": ("big.png", b"x" * 2048, "image/png")},
+    )
+    assert oversized_resp.status_code == 413
+
+
+def test_optional_api_key_auth(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AERIAL_VLM_API_KEY", "secret-skycrew-token")
+    client = TestClient(create_app(analyzer=_OkAnalyzer()))
+
+    # /health stays accessible without auth for container probes.
+    assert client.get("/health").status_code == 200
+
+    payload: dict[str, Any] = {"file": ("frame.png", _png_bytes(), "image/png")}
+
+    no_key = client.post("/v1/analyze", files=payload)
+    assert no_key.status_code == 401
+
+    wrong_key = client.post("/v1/analyze", files=payload, headers={"X-API-Key": "wrong"})
+    assert wrong_key.status_code == 401
+
+    x_api_key_ok = client.post(
+        "/v1/analyze",
+        files=payload,
+        headers={"X-API-Key": "secret-skycrew-token"},
+    )
+    assert x_api_key_ok.status_code == 200
+
+    bearer_ok = client.post(
+        "/v1/analyze",
+        files=payload,
+        headers={"Authorization": "Bearer secret-skycrew-token"},
+    )
+    assert bearer_ok.status_code == 200

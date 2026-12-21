@@ -4,7 +4,7 @@ import time
 from pathlib import Path
 from typing import Any, Protocol
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 from aerial_vlm.schema import AerialCountOutput, ParseError
 
@@ -41,17 +41,21 @@ def analyze_aerial_image(image_path: str | Path, analyzer: Analyzer) -> dict[str
         raise FileNotFoundError(f"Image not found: {path}")
 
     t0 = time.perf_counter()
-    with Image.open(path) as img:
-        rgb = img.convert("RGB")
-        try:
-            output, raw_text = analyzer.analyze(rgb)
-        except ParseError as exc:
-            return {
-                "ok": False,
-                "error": str(exc),
-                "raw_text": exc.raw_text,
-                "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
-            }
+    try:
+        with Image.open(path) as img:
+            rgb = img.convert("RGB")
+    except (UnidentifiedImageError, OSError) as exc:
+        raise UnidentifiedImageError(f"Invalid or corrupt image file: {path}") from exc
+
+    try:
+        output, raw_text = analyzer.analyze(rgb)
+    except ParseError as exc:
+        return {
+            "ok": False,
+            "error": str(exc),
+            "raw_text": exc.raw_text,
+            "latency_ms": round((time.perf_counter() - t0) * 1000.0, 2),
+        }
 
     return {
         "ok": True,

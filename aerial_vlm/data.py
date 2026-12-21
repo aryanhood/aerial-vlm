@@ -66,15 +66,12 @@ def assert_no_leakage(train_image_names: Iterable[str], manifest_path: Path) -> 
     test_names = load_test_image_names(manifest_path)
     test_stems = {Path(n).stem for n in test_names}
     overlap = sorted(
-        {
-            name
-            for name in train_image_names
-            if name in test_names or Path(name).stem in test_stems
-        }
+        {name for name in train_image_names if name in test_names or Path(name).stem in test_stems}
     )
     if overlap:
         raise ValueError(
-            f"Train/test leakage detected: {len(overlap)} image(s) overlap {manifest_path}: {overlap[:5]}"
+            f"Train/test leakage detected: {len(overlap)} image(s) overlap "
+            f"{manifest_path}: {overlap[:5]}"
         )
 
 
@@ -129,7 +126,9 @@ def prepare_train_jsonl(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Prepare a VisDrone training JSONL subset with leakage check.")
+    parser = argparse.ArgumentParser(
+        description="Prepare a VisDrone training JSONL subset with leakage check."
+    )
     parser.add_argument("--train-dir", type=Path, required=True)
     parser.add_argument("--manifest", type=Path, default=Path("eval/visdrone_subset_36.json"))
     parser.add_argument("--output", type=Path, default=Path("data/train_300.jsonl"))

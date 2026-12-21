@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-import torch
 from PIL import Image
 
 from aerial_vlm.schema import SYSTEM_PROMPT, USER_PROMPT, AerialCountOutput, parse_output
@@ -23,6 +22,8 @@ class ModelConfig:
 
 
 def prepare_image(image: Image.Image, max_dim: int = 1024) -> Image.Image:
+    if max_dim <= 0:
+        raise ValueError("max_dim must be positive.")
     rgb = image.convert("RGB")
     rgb.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
     return rgb
@@ -42,6 +43,7 @@ def build_messages() -> list[dict[str, Any]]:
 
 
 def build_bnb_config() -> Any:
+    import torch
     from transformers import BitsAndBytesConfig
 
     # T4 (Turing sm_75) has no native bf16 tensor cores; compute in fp16.
@@ -55,6 +57,7 @@ def build_bnb_config() -> Any:
 
 class AerialVLM:
     def __init__(self, config: ModelConfig | None = None) -> None:
+        import torch
         from transformers import AutoProcessor, Qwen2VLForConditionalGeneration
 
         self.config = config or ModelConfig()
@@ -73,9 +76,7 @@ class AerialVLM:
         else:
             load_kwargs["torch_dtype"] = torch.float16
 
-        model = Qwen2VLForConditionalGeneration.from_pretrained(
-            self.config.model_id, **load_kwargs
-        )
+        model = Qwen2VLForConditionalGeneration.from_pretrained(self.config.model_id, **load_kwargs)
         if self.config.adapter_path:
             from peft import PeftModel
 
@@ -85,6 +86,8 @@ class AerialVLM:
         self.model = model
 
     def predict_raw(self, image: Image.Image) -> str:
+        import torch
+
         rgb = prepare_image(image, max_dim=self.config.resize_max_dim)
         prompt = self.processor.apply_chat_template(
             build_messages(), tokenize=False, add_generation_prompt=True

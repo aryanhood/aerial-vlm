@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import json
 import time
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -28,16 +29,22 @@ GEMINI_SKYCREW_BASELINE: dict[str, Any] = {
 }
 
 
-def _percentile(sorted_vals: list[float], pct: float) -> float:
-    if not sorted_vals:
+def percentile(values: Sequence[float], pct: float) -> float:
+    """Compute linear-interpolated percentile rounded to 2 decimal places."""
+    ordered = sorted(values)
+    if not ordered:
         return 0.0
-    if len(sorted_vals) == 1:
-        return round(sorted_vals[0], 2)
-    idx = (pct / 100.0) * (len(sorted_vals) - 1)
+    if len(ordered) == 1:
+        return round(float(ordered[0]), 2)
+    clamped_pct = min(max(pct, 0.0), 100.0)
+    idx = (clamped_pct / 100.0) * (len(ordered) - 1)
     lo = int(idx)
-    hi = min(lo + 1, len(sorted_vals) - 1)
+    hi = min(lo + 1, len(ordered) - 1)
     frac = idx - lo
-    return round(sorted_vals[lo] * (1.0 - frac) + sorted_vals[hi] * frac, 2)
+    return round(float(ordered[lo]) * (1.0 - frac) + float(ordered[hi]) * frac, 2)
+
+
+_percentile = percentile
 
 
 def _mean(vals: list[float]) -> float | None:
@@ -107,8 +114,8 @@ def summarize_rows(rows: list[dict[str, Any]], *, model_label: str) -> dict[str,
             "two_wheeler_mae": _mean([float(r["metrics"]["abs_err_two_wheelers"]) for r in valid]),
             "mean_relative_error_pct": _mean([float(r["metrics"]["rel_err_pct"]) for r in valid]),
             "signed_bias": _mean([float(r["metrics"]["signed_err_total"]) for r in valid]),
-            "p50_latency_ms": _percentile(latencies, 50.0),
-            "p95_latency_ms": _percentile(latencies, 95.0),
+            "p50_latency_ms": percentile(latencies, 50.0),
+            "p95_latency_ms": percentile(latencies, 95.0),
         }
 
     return {
@@ -164,7 +171,11 @@ def build_comparison_table(
     ]
     for r in rows:
         mae = f"{r['total_mae']:.2f}" if r["total_mae"] is not None else "n/a"
-        rel = f"{r['mean_relative_error_pct']:.2f}%" if r["mean_relative_error_pct"] is not None else "n/a"
+        rel = (
+            f"{r['mean_relative_error_pct']:.2f}%"
+            if r["mean_relative_error_pct"] is not None
+            else "n/a"
+        )
         lat = f"{r['p50_latency_ms'] / 1000.0:.2f} s"
         md_lines.append(
             f"| {r['model']} | {r['valid_json_rate_pct']:.2f}% | {mae} | {rel} | {lat} |"
@@ -212,14 +223,19 @@ def run_eval(
             if scored["valid_json"]
             else f"INVALID_JSON ({scored['validation_error']})"
         )
-        print(f"[{idx:02d}/{len(items)}] {item['image_name']} ({item['slice']}) -> {status} | {lat_ms:.0f} ms")
+        print(
+            f"[{idx:02d}/{len(items)}] {item['image_name']} ({item['slice']}) -> "
+            f"{status} | {lat_ms:.0f} ms"
+        )
 
     summary = summarize_rows(rows, model_label=label)
     return summary, rows
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Evaluate Qwen2-VL-2B on the 36-image VisDrone subset.")
+    parser = argparse.ArgumentParser(
+        description="Evaluate Qwen2-VL-2B on the 36-image VisDrone subset."
+    )
     parser.add_argument("--manifest", type=Path, default=Path("eval/visdrone_subset_36.json"))
     parser.add_argument("--images-dir", type=Path, required=True)
     parser.add_argument("--model-id", default="Qwen/Qwen2-VL-2B-Instruct")

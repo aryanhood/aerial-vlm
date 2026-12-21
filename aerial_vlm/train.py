@@ -104,8 +104,9 @@ class VLMDataCollator:
                 images.append(prepare_image(img, max_dim=self.resize_max_dim))
 
             target_json = json.dumps(sample["target"], separators=(",", ":"))
-            full_messages = base_messages + [
-                {"role": "assistant", "content": [{"type": "text", "text": target_json}]}
+            full_messages = [
+                *base_messages,
+                {"role": "assistant", "content": [{"type": "text", "text": target_json}]},
             ]
             full_text = self.processor.apply_chat_template(
                 full_messages, tokenize=False, add_generation_prompt=False
@@ -230,7 +231,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="QLoRA fine-tune Qwen2-VL-2B on VisDrone.")
     parser.add_argument("--train-jsonl", type=Path, default=Path("data/train_300.jsonl"))
     parser.add_argument("--manifest", type=Path, default=Path("eval/visdrone_subset_36.json"))
-    parser.add_argument("--output-dir", type=Path, default=Path("checkpoints/qwen2vl-visdrone-lora"))
+    parser.add_argument(
+        "--output-dir", type=Path, default=Path("checkpoints/qwen2vl-visdrone-lora")
+    )
     parser.add_argument("--model-id", default="Qwen/Qwen2-VL-2B-Instruct")
     parser.add_argument("--epochs", type=int, default=2)
     parser.add_argument("--lr", type=float, default=2e-4)

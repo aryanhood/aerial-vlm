@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import statistics
 import subprocess
@@ -10,24 +11,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-import torch
 from PIL import Image
 
+from aerial_vlm.eval import percentile
 from aerial_vlm.model import AerialVLM, ModelConfig
 from aerial_vlm.schema import ParseError
-
-
-def _percentile(values: list[float], pct: float) -> float:
-    ordered = sorted(values)
-    if not ordered:
-        return 0.0
-    if len(ordered) == 1:
-        return round(ordered[0], 2)
-    idx = (pct / 100.0) * (len(ordered) - 1)
-    lo = int(idx)
-    hi = min(lo + 1, len(ordered) - 1)
-    frac = idx - lo
-    return round(ordered[lo] * (1.0 - frac) + ordered[hi] * frac, 2)
 
 
 def _load_manifest_images(manifest_path: Path, images_dir: Path, num_images: int) -> list[Path]:
@@ -47,6 +35,10 @@ def benchmark_single_mode(
     warmup: int,
     resize_max_dim: int = 1024,
 ) -> dict[str, Any]:
+    import torch
+
+    if not image_paths:
+        raise ValueError("At least one image path is required for benchmarking.")
     if not torch.cuda.is_available():
         raise RuntimeError("CUDA GPU required for 4-bit vs FP16 benchmark.")
 
@@ -62,11 +54,8 @@ def benchmark_single_mode(
     vlm = AerialVLM(cfg)
 
     for p in image_paths[:warmup]:
-        with Image.open(p) as img:
-            try:
-                vlm.analyze(img)
-            except ParseError:
-                pass
+        with Image.open(p) as img, contextlib.suppress(ParseError):
+            vlm.analyze(img)
     torch.cuda.synchronize()
     torch.cuda.reset_peak_memory_stats()
 
@@ -76,11 +65,9 @@ def benchmark_single_mode(
         with Image.open(p) as img:
             torch.cuda.synchronize()
             t0 = time.perf_counter()
-            try:
+            with contextlib.suppress(ParseError):
                 vlm.analyze(img)
                 valid += 1
-            except ParseError:
-                pass
             torch.cuda.synchronize()
             latencies_ms.append((time.perf_counter() - t0) * 1000.0)
 
@@ -93,8 +80,8 @@ def benchmark_single_mode(
         "peak_vram_allocated_mb": round(peak_alloc_mb, 1),
         "peak_vram_reserved_mb": round(peak_reserved_mb, 1),
         "mean_latency_ms": round(statistics.mean(latencies_ms), 1),
-        "p50_latency_ms": _percentile(latencies_ms, 50.0),
-        "p95_latency_ms": _percentile(latencies_ms, 95.0),
+        "p50_latency_ms": percentile(latencies_ms, 50.0),
+        "p95_latency_ms": percentile(latencies_ms, 95.0),
         "valid_json_rate_pct": round((valid / len(image_paths)) * 100.0, 2),
     }
 
@@ -150,7 +137,9 @@ def main() -> int:
             "4bit": _run_subprocess_mode(args, "4bit"),
         }
         fp16, q4 = runs["fp16"], runs["4bit"]
-        vram_reduction = (1.0 - q4["peak_vram_allocated_mb"] / fp16["peak_vram_allocated_mb"]) * 100.0
+        vram_reduction = (
+            1.0 - q4["peak_vram_allocated_mb"] / fp16["peak_vram_allocated_mb"]
+        ) * 100.0
         p50_speedup = fp16["p50_latency_ms"] / q4["p50_latency_ms"]
         summary: dict[str, Any] = {
             "runs": runs,

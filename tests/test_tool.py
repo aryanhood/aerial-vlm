@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 from pathlib import Path
 
-from PIL import Image
+import pytest
+from PIL import Image, UnidentifiedImageError
 
 from aerial_vlm.schema import AerialCountOutput, ParseError
 from aerial_vlm.tool import TOOL_SPEC, analyze_aerial_image
@@ -23,7 +26,7 @@ class FakeAnalyzer:
         return out, out.model_dump_json()
 
 
-def test_analyze_aerial_image_tool(tmp_path: Path):
+def test_analyze_aerial_image_tool(tmp_path: Path) -> None:
     assert TOOL_SPEC["function"]["name"] == "analyze_aerial_image"
     img_path = tmp_path / "frame.png"
     Image.new("RGB", (32, 32), color=(150, 150, 150)).save(img_path)
@@ -32,7 +35,22 @@ def test_analyze_aerial_image_tool(tmp_path: Path):
     assert res["ok"] is True
     assert res["result"]["total_objects"] == 8
     assert res["result"]["lighting"] == "bright"
+    assert isinstance(res["latency_ms"], float)
+    assert res["latency_ms"] >= 0.0
 
     err = analyze_aerial_image(img_path, FakeAnalyzer(fail=True))
     assert err["ok"] is False
     assert err["raw_text"] == "oops"
+    assert isinstance(err["latency_ms"], float)
+    assert err["latency_ms"] >= 0.0
+
+
+def test_analyze_aerial_image_missing_and_corrupt_errors(tmp_path: Path) -> None:
+    missing = tmp_path / "does_not_exist.jpg"
+    with pytest.raises(FileNotFoundError, match="Image not found"):
+        analyze_aerial_image(missing, FakeAnalyzer())
+
+    corrupt = tmp_path / "corrupt.jpg"
+    corrupt.write_bytes(b"not a real jpeg file")
+    with pytest.raises(UnidentifiedImageError, match="Invalid or corrupt image file"):
+        analyze_aerial_image(corrupt, FakeAnalyzer())

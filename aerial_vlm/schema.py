@@ -17,7 +17,8 @@ USER_PROMPT = (
     "- vehicle_count: integer >= 0 (cars, vans, trucks, buses)\n"
     "- two_wheeler_count: integer >= 0 (bicycles, motorcycles, tricycles, awning-tricycles)\n"
     "- total_objects: integer >= 0 (people_count + vehicle_count + two_wheeler_count)\n"
-    '- lighting: "bright" for well-lit daytime, "darker" for dusk/night/dim/shadowed, or "uncertain"'
+    '- lighting: "bright" for well-lit daytime, '
+    '"darker" for dusk/night/dim/shadowed, or "uncertain"'
 )
 
 

@@ -1,7 +1,8 @@
+from __future__ import annotations
+
 import json
 from pathlib import Path
 
-import numpy as np
 import pytest
 from PIL import Image
 
@@ -17,25 +18,22 @@ MANIFEST = Path("eval/visdrone_subset_36.json")
 
 
 def _write_img(path: Path, brightness: int) -> None:
-    arr = np.full((32, 32, 3), brightness, dtype=np.uint8)
-    Image.fromarray(arr).save(path)
+    Image.new("RGB", (32, 32), color=(brightness, brightness, brightness)).save(path)
 
 
-def test_visdrone_class_mapping_and_brightness(tmp_path: Path):
+def test_visdrone_class_mapping_and_brightness(tmp_path: Path) -> None:
     ann = tmp_path / "frame.txt"
     ann.write_text(
-        "\n".join(
-            [
-                "0,0,10,10,1,1,0,0,",   # pedestrian -> people
-                "0,0,10,10,1,2,0,0",    # people -> people
-                "0,0,10,10,1,4,0,0",    # car -> vehicle
-                "0,0,10,10,1,9,0,0",    # bus -> vehicle
-                "0,0,10,10,1,3,0,0",    # bicycle -> two_wheeler
-                "0,0,10,10,1,10,0,0",   # motor -> two_wheeler
-                "0,0,10,10,0,4,0,0",    # score=0 ignored
-                "0,0,10,10,1,0,0,0",    # cat=0 ignored
-                "0,0,10,10,1,11,0,0",   # cat=11 others ignored
-            ]
+        (
+            "0,0,10,10,1,1,0,0,\n"  # pedestrian -> people
+            "0,0,10,10,1,2,0,0\n"  # people -> people
+            "0,0,10,10,1,4,0,0\n"  # car -> vehicle
+            "0,0,10,10,1,9,0,0\n"  # bus -> vehicle
+            "0,0,10,10,1,3,0,0\n"  # bicycle -> two_wheeler
+            "0,0,10,10,1,10,0,0\n"  # motor -> two_wheeler
+            "0,0,10,10,0,4,0,0\n"  # score=0 ignored
+            "0,0,10,10,1,0,0,0\n"  # cat=0 ignored
+            "0,0,10,10,1,11,0,0"  # cat=11 others ignored
         ),
         encoding="utf-8",
     )
@@ -54,7 +52,7 @@ def test_visdrone_class_mapping_and_brightness(tmp_path: Path):
     assert brightness_to_lighting(compute_mean_brightness(bright)) == "bright"
 
 
-def test_leakage_check_fails_on_overlap_and_passes_on_disjoint(tmp_path: Path):
+def test_leakage_check_fails_on_overlap_and_passes_on_disjoint(tmp_path: Path) -> None:
     manifest_data = json.loads(MANIFEST.read_text(encoding="utf-8"))
     leaked_name = manifest_data["images"][0]["image_name"]
 
@@ -67,7 +65,9 @@ def test_leakage_check_fails_on_overlap_and_passes_on_disjoint(tmp_path: Path):
     for i in range(5):
         name = f"train_sample_{i:03d}"
         _write_img(train_dir / "images" / f"{name}.jpg", 150)
-        (train_dir / "annotations" / f"{name}.txt").write_text("0,0,5,5,1,4,0,0\n", encoding="utf-8")
+        (train_dir / "annotations" / f"{name}.txt").write_text(
+            "0,0,5,5,1,4,0,0\n", encoding="utf-8"
+        )
 
     out_jsonl = tmp_path / "train.jsonl"
     written = prepare_train_jsonl(train_dir, MANIFEST, out_jsonl, num_samples=3, seed=42)

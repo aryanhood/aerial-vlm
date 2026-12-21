@@ -1,9 +1,13 @@
-import torch
+from __future__ import annotations
 
-from aerial_vlm.train import mask_prompt_labels
+import pytest
+
+torch = pytest.importorskip("torch")
+
+from aerial_vlm.train import mask_prompt_labels  # noqa: E402
 
 
-def test_mask_prompt_labels_masks_prompt_padding_and_vision_tokens():
+def test_mask_prompt_labels_masks_prompt_padding_and_vision_tokens() -> None:
     # Two sequences: prompt lengths 4 and 3; pad token=0; vision token=99.
     input_ids = torch.tensor(
         [
