@@ -24,7 +24,7 @@ class ModelConfig:
 def prepare_image(image: Image.Image, max_dim: int = 1024) -> Image.Image:
     if max_dim <= 0:
         raise ValueError("max_dim must be positive.")
-    rgb = image.convert("RGB")
+    rgb = image.copy() if image.mode == "RGB" else image.convert("RGB")
     rgb.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
     return rgb
 

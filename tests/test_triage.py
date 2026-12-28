@@ -576,3 +576,236 @@ def test_solar_low_irradiance_clear_frame_and_empty_batch_edge_cases() -> None:
     assert noncompliant_clear_batch.overall_severity == "CLEAR"
     assert noncompliant_clear_batch.valid_compliance_frames == 0
     assert "600 W/m²" in noncompliant_clear_batch.top_headline
+
+
+def test_triage_counts_populates_work_order_on_critical_and_leaves_none_otherwise() -> None:
+    crit = triage_counts(
+        _counts(people=2, vehicles=1),
+        zone_type="restricted_perimeter",
+        asset_id="NORTH-FENCE-03",
+        target_cmms="SERVICENOW",
+        frame_id="sec-003",
+    )
+    assert crit.severity == "CRITICAL"
+    assert crit.work_order is not None
+    assert crit.work_order.asset_tag == "NORTH-FENCE-03"
+    assert crit.work_order.defect_code == "PERIMETER_INTRUSION"
+    assert crit.work_order.priority == "URGENT"
+    assert crit.work_order.target_cmms == "SERVICENOW"
+    assert crit.work_order.frame_id == "sec-003"
+    assert crit.work_orders == [crit.work_order]
+
+    # Default asset_tag falls back to uppercase zone_type when asset_id is omitted.
+    default_crit = triage_counts(_counts(people=1), zone_type="tank_farm")
+    assert default_crit.work_order is not None
+    assert default_crit.work_order.asset_tag == "TANK_FARM"
+    assert default_crit.work_order.target_cmms == "SECURITY_VMS"
+    assert default_crit.work_orders == [default_crit.work_order]
+
+    advisory = triage_counts(_counts(people=0, vehicles=2), zone_type="restricted_perimeter")
+    assert advisory.severity == "ADVISORY"
+    assert advisory.work_order is None
+    assert advisory.work_orders == []
+
+    clear = triage_counts(_counts(), zone_type="restricted_perimeter")
+    assert clear.severity == "CLEAR"
+    assert clear.work_order is None
+    assert clear.work_orders == []
+
+
+def test_maritime_port_zones_berth_quay_and_container_yard() -> None:
+    # Berth/quay: strict ISPS restricted waterside apron.
+    berth_clear = triage_counts(_counts(), zone_type="berth_quay")
+    assert berth_clear.severity == "CLEAR"
+    assert berth_clear.operator_action == "LOG_ONLY"
+    assert berth_clear.work_order is None
+
+    berth_vehicle = triage_counts(_counts(vehicles=1), zone_type="berth_quay")
+    assert berth_vehicle.severity == "ADVISORY"
+    assert berth_vehicle.operator_action == "VERIFY_FEED"
+    assert [f.category for f in berth_vehicle.findings] == ["vehicle_activity"]
+    assert berth_vehicle.work_order is None
+
+    berth_intrusion = triage_counts(
+        _counts(people=1, vehicles=1),
+        zone_type="berth_quay",
+        asset_id="BERTH-04-APRON",
+    )
+    assert berth_intrusion.severity == "CRITICAL"
+    assert berth_intrusion.operator_action == "DISPATCH_SECURITY"
+    assert [f.category for f in berth_intrusion.findings] == [
+        "perimeter_intrusion",
+        "vehicle_activity",
+    ]
+    assert berth_intrusion.work_order is not None
+    assert berth_intrusion.work_order.asset_tag == "BERTH-04-APRON"
+    assert berth_intrusion.work_order.priority == "URGENT"
+    assert berth_intrusion.work_order.recommended_crew == "Port Security Rapid Response"
+    assert berth_intrusion.work_orders == [berth_intrusion.work_order]
+
+    # Container yard: operational terminal with drayage traffic.
+    yard_clear = triage_counts(_counts(people=0, vehicles=5), zone_type="container_yard")
+    assert yard_clear.severity == "CLEAR"
+    assert yard_clear.operator_action == "LOG_ONLY"
+    assert yard_clear.work_order is None
+
+    yard_congestion = triage_counts(_counts(people=0, vehicles=8), zone_type="container_yard")
+    assert yard_congestion.severity == "ADVISORY"
+    assert [f.category for f in yard_congestion.findings] == ["vehicle_activity"]
+    assert yard_congestion.work_order is None
+
+    yard_day_ped = triage_counts(
+        _counts(people=2, vehicles=2, lighting="bright"),
+        zone_type="container_yard",
+    )
+    assert yard_day_ped.severity == "ADVISORY"
+    assert yard_day_ped.operator_action == "VERIFY_FEED"
+    assert [f.category for f in yard_day_ped.findings] == ["perimeter_intrusion"]
+    assert yard_day_ped.work_order is None
+
+    yard_crowd_ped = triage_counts(
+        _counts(people=3, vehicles=1, lighting="bright"),
+        zone_type="container_yard",
+    )
+    assert yard_crowd_ped.severity == "CRITICAL"
+    assert yard_crowd_ped.operator_action == "DISPATCH_SECURITY"
+    assert yard_crowd_ped.work_order is not None
+    assert yard_crowd_ped.work_order.asset_tag == "CONTAINER_YARD"
+    assert yard_crowd_ped.work_order.recommended_crew == "Port Security Rapid Response"
+
+    yard_night_ped = triage_counts(
+        _counts(people=1, vehicles=0, lighting="darker"),
+        zone_type="container_yard",
+    )
+    assert yard_night_ped.severity == "CRITICAL"
+    assert yard_night_ped.operator_action == "DISPATCH_SECURITY"
+    assert {f.category for f in yard_night_ped.findings} == {
+        "perimeter_intrusion",
+        "low_visibility",
+    }
+    assert yard_night_ped.work_order is not None
+    assert len(yard_night_ped.work_orders) == 1
+
+
+def test_cooccurring_hazards_preserved_in_work_orders_and_batches() -> None:
+    # Solar: combiner box overheat + string dropout + hot cell + soiling under low irradiance.
+    solar_multi = triage_solar_thermal(
+        SolarThermalTelemetry(
+            asset_id="BLOCK-C05-CB-01",
+            max_cell_temp_c=64.0,
+            baseline_module_temp_c=50.0,
+            combiner_box_temp_c=81.0,
+            string_voltage_drop_pct=30.0,
+            soiling_index=0.60,
+            irradiance_wm2=510.0,
+            frame_id="wp-solar-99",
+            lat=25.1972,
+            lon=55.2744,
+        ),
+        target_cmms="MAXIMO",
+    )
+    assert solar_multi.compliance_valid is False
+    assert solar_multi.fault_class == "COMBINER_BOX_OVERHEAT"
+    assert solar_multi.work_order is not None
+    assert solar_multi.work_order.defect_code == "COMBINER_BOX_OVERHEAT"
+    assert [wo.defect_code for wo in solar_multi.work_orders] == [
+        "COMBINER_BOX_OVERHEAT",
+        "STRING_DROPOUT",
+        "HOT_CELL",
+        "PANEL_SOILING",
+    ]
+    assert [wo.priority for wo in solar_multi.work_orders] == [
+        "URGENT",
+        "HIGH",
+        "MEDIUM",
+        "LOW",
+    ]
+    assert solar_multi.frame_id == "wp-solar-99"
+    assert solar_multi.lat == 25.1972
+    assert solar_multi.lon == 55.2744
+    for wo in solar_multi.work_orders:
+        assert wo.target_cmms == "MAXIMO"
+        assert wo.frame_id == "wp-solar-99"
+        assert wo.lat == 25.1972
+        assert wo.lon == 55.2744
+        assert "600 W/m²" in wo.summary
+
+    # Refinery: flare advisory (MEDIUM) + containment leak (URGENT) + intrusion (HIGH).
+    ref_multi = triage_refinery(
+        RefineryInspectionInput(
+            asset_id="UNIT-07",
+            flare_temp_c=445.0,
+            flare_baseline_c=380.0,
+            containment_sheen_detected=True,
+            perimeter_people_count=2,
+            frame_id="ref-77",
+        )
+    )
+    assert ref_multi.work_order is not None
+    assert ref_multi.work_order.defect_code == "CONTAINMENT_LEAK"
+    assert [wo.defect_code for wo in ref_multi.work_orders] == [
+        "CONTAINMENT_LEAK",
+        "RESTRICTED_INTRUSION",
+        "FLARE_OVERHEAT",
+    ]
+    assert [wo.priority for wo in ref_multi.work_orders] == ["URGENT", "HIGH", "MEDIUM"]
+    assert all(wo.frame_id == "ref-77" for wo in ref_multi.work_orders)
+
+    # Batch aggregation must preserve secondary co-occurring hazards instead of dropping them.
+    batch = aggregate_batch(
+        BatchTriageRequest(
+            solar_frames=[
+                SolarThermalTelemetry(
+                    asset_id="BLOCK-C05-CB-01",
+                    max_cell_temp_c=52.0,
+                    baseline_module_temp_c=48.0,
+                    combiner_box_temp_c=80.0,
+                    string_voltage_drop_pct=25.0,
+                    frame_id="wp-1",
+                    lat=25.1,
+                    lon=55.2,
+                )
+            ],
+            refinery_frames=[
+                RefineryInspectionInput(
+                    asset_id="TANK-04",
+                    containment_sheen_detected=True,
+                    perimeter_people_count=1,
+                    frame_id="ref-1",
+                )
+            ],
+            security_frames=[
+                SecurityFrameInput(
+                    asset_id="BERTH-02",
+                    zone_type="berth_quay",
+                    counts=_counts(people=1),
+                    frame_id="sec-1",
+                )
+            ],
+        )
+    )
+    defect_pairs = {(wo.asset_tag, wo.defect_code) for wo in batch.deduplicated_work_orders}
+    assert defect_pairs == {
+        ("BLOCK-C05-CB-01", "COMBINER_BOX_OVERHEAT"),
+        ("BLOCK-C05-CB-01", "STRING_DROPOUT"),
+        ("TANK-04", "CONTAINMENT_LEAK"),
+        ("TANK-04", "RESTRICTED_INTRUSION"),
+        ("BERTH-02", "PERIMETER_INTRUSION"),
+    }
+
+
+def test_solar_provenance_none_when_omitted() -> None:
+    res = triage_solar_thermal(
+        SolarThermalTelemetry(
+            asset_id="BLOCK-Z01",
+            max_cell_temp_c=72.0,
+            baseline_module_temp_c=50.0,
+        )
+    )
+    assert res.frame_id is None
+    assert res.lat is None
+    assert res.lon is None
+    assert res.work_order is not None
+    assert res.work_order.frame_id is None
+    assert res.work_order.lat is None
+    assert res.work_order.lon is None

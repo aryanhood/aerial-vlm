@@ -9,7 +9,9 @@ from typing import Any
 
 from PIL import Image
 
+from aerial_vlm.data import brightness_to_lighting
 from aerial_vlm.schema import ParseError, parse_output
+from aerial_vlm.triage import triage_counts
 
 SLICES: tuple[str, ...] = (
     "bright_sparse",
@@ -51,6 +53,20 @@ def _mean(vals: list[float]) -> float | None:
     return round(sum(vals) / len(vals), 2) if vals else None
 
 
+def _expected_lighting(item: dict[str, Any]) -> str:
+    gt = item.get("ground_truth")
+    if isinstance(gt, dict) and isinstance(gt.get("lighting"), str) and gt["lighting"]:
+        return gt["lighting"]
+    if isinstance(item.get("lighting"), str) and item["lighting"]:
+        return item["lighting"]
+    slice_name = str(item.get("slice", ""))
+    if slice_name.startswith("bright"):
+        return "bright"
+    if slice_name.startswith("darker"):
+        return "darker"
+    return brightness_to_lighting(float(item.get("brightness", 110.0)))
+
+
 def score_sample(item: dict[str, Any], raw_text: str, latency_ms: float) -> dict[str, Any]:
     gt = item["ground_truth"]
     gt_people = int(gt["people"])
@@ -79,6 +95,15 @@ def score_sample(item: dict[str, Any], raw_text: str, latency_ms: float) -> dict
     denom = max(gt_total, 1)
     rel_err_pct = (abs_err_total / denom) * 100.0
 
+    expected_lighting = _expected_lighting(item)
+    lighting_match = out.lighting == expected_lighting
+    sum_consistent = (
+        out.people_count + out.vehicle_count + out.two_wheeler_count == out.total_objects
+    )
+    gt_intrusion = gt_people > 0
+    triage = triage_counts(out, zone_type="restricted_perimeter")
+    pred_intrusion = triage.severity == "CRITICAL"
+
     row["valid_json"] = True
     row["validation_error"] = None
     row["pred"] = out.model_dump()
@@ -89,6 +114,12 @@ def score_sample(item: dict[str, Any], raw_text: str, latency_ms: float) -> dict
         "abs_err_two_wheelers": abs(out.two_wheeler_count - gt_two),
         "signed_err_total": signed_err_total,
         "rel_err_pct": round(rel_err_pct, 2),
+        "expected_lighting": expected_lighting,
+        "lighting_match": lighting_match,
+        "sum_consistent": sum_consistent,
+        "gt_intrusion": gt_intrusion,
+        "pred_intrusion": pred_intrusion,
+        "restricted_perimeter_severity": triage.severity,
     }
     return row
 
@@ -102,6 +133,47 @@ def summarize_rows(rows: list[dict[str, Any]], *, model_label: str) -> dict[str,
         invalid_rate = round((invalid_cnt / total) * 100.0, 2) if total else 0.0
         latencies = sorted(float(r["latency_ms"]) for r in subset)
 
+        lighting_accuracy_pct = (
+            round(
+                (sum(1 for r in valid if r["metrics"]["lighting_match"]) / len(valid)) * 100.0,
+                2,
+            )
+            if valid
+            else None
+        )
+        sum_consistent_rate_pct = (
+            round(
+                (sum(1 for r in valid if r["metrics"]["sum_consistent"]) / len(valid)) * 100.0,
+                2,
+            )
+            if valid
+            else None
+        )
+
+        tp = sum(
+            1 for r in valid if r["metrics"]["gt_intrusion"] and r["metrics"]["pred_intrusion"]
+        )
+        fp = sum(
+            1 for r in valid if not r["metrics"]["gt_intrusion"] and r["metrics"]["pred_intrusion"]
+        )
+        fn = sum(
+            1 for r in valid if r["metrics"]["gt_intrusion"] and not r["metrics"]["pred_intrusion"]
+        )
+        tn = sum(
+            1
+            for r in valid
+            if not r["metrics"]["gt_intrusion"] and not r["metrics"]["pred_intrusion"]
+        )
+
+        if not valid or (tp + fp == 0 and tp + fn == 0):
+            precision: float | None = None
+            recall: float | None = None
+            f1: float | None = None
+        else:
+            precision = round(tp / (tp + fp), 4) if (tp + fp) > 0 else 0.0
+            recall = round(tp / (tp + fn), 4) if (tp + fn) > 0 else 0.0
+            f1 = round((2 * tp) / (2 * tp + fp + fn), 4) if (2 * tp + fp + fn) > 0 else 0.0
+
         return {
             "images": total,
             "valid_json_count": len(valid),
@@ -114,6 +186,12 @@ def summarize_rows(rows: list[dict[str, Any]], *, model_label: str) -> dict[str,
             "two_wheeler_mae": _mean([float(r["metrics"]["abs_err_two_wheelers"]) for r in valid]),
             "mean_relative_error_pct": _mean([float(r["metrics"]["rel_err_pct"]) for r in valid]),
             "signed_bias": _mean([float(r["metrics"]["signed_err_total"]) for r in valid]),
+            "lighting_accuracy_pct": lighting_accuracy_pct,
+            "sum_consistent_rate_pct": sum_consistent_rate_pct,
+            "restricted_perimeter_precision": precision,
+            "restricted_perimeter_recall": recall,
+            "restricted_perimeter_f1": f1,
+            "restricted_perimeter_counts": {"tp": tp, "fp": fp, "fn": fn, "tn": tn},
             "p50_latency_ms": percentile(latencies, 50.0),
             "p95_latency_ms": percentile(latencies, 95.0),
         }

@@ -24,7 +24,14 @@ TriageCategory = Literal[
     "containment_leak",
     "restricted_intrusion",
 ]
-ZoneType = Literal["restricted_perimeter", "tank_farm", "gate_access", "general_yard"]
+ZoneType = Literal[
+    "restricted_perimeter",
+    "tank_farm",
+    "gate_access",
+    "general_yard",
+    "berth_quay",
+    "container_yard",
+]
 OperatorAction = Literal[
     "LOG_ONLY",
     "VERIFY_FEED",
@@ -57,6 +64,8 @@ _ZONE_LABELS: dict[ZoneType, str] = {
     "tank_farm": "tank farm",
     "gate_access": "gate access zone",
     "general_yard": "general yard",
+    "berth_quay": "berth/quay zone",
+    "container_yard": "container yard",
 }
 
 _SEVERITY_RANK: dict[IncidentSeverity, int] = {
@@ -82,6 +91,8 @@ GATE_ACCESS_PEOPLE_ADVISORY = 5
 GATE_ACCESS_VEHICLE_ADVISORY = 6
 GENERAL_YARD_PEOPLE_ADVISORY = 8
 GENERAL_YARD_VEHICLE_ADVISORY = 10
+CONTAINER_YARD_PEOPLE_CRITICAL = 3
+CONTAINER_YARD_VEHICLE_ADVISORY = 8
 DENSE_SCENE_COUNT_THRESHOLD = 25
 
 IEC_MIN_IRRADIANCE_WM2 = 600.0
@@ -105,6 +116,9 @@ class WorkOrderSuggestion(BaseModel):
     target_cmms: TargetCMMS
     summary: str
     recommended_crew: str
+    frame_id: str | None = None
+    lat: float | None = Field(default=None, ge=-90.0, le=90.0)
+    lon: float | None = Field(default=None, ge=-180.0, le=180.0)
 
 
 class TriageFinding(BaseModel):
@@ -127,6 +141,7 @@ class IndustrialTriageOutput(BaseModel):
     change_summary: str | None = None
     limitations_note: str
     work_order: WorkOrderSuggestion | None = None
+    work_orders: list[WorkOrderSuggestion] = Field(default_factory=list)
 
 
 class InspectionDelta(BaseModel):
@@ -182,6 +197,10 @@ class SolarThermalTriageOutput(BaseModel):
     operator_action: SolarOperatorAction
     findings: list[TriageFinding]
     work_order: WorkOrderSuggestion | None = None
+    work_orders: list[WorkOrderSuggestion] = Field(default_factory=list)
+    frame_id: str | None = None
+    lat: float | None = Field(default=None, ge=-90.0, le=90.0)
+    lon: float | None = Field(default=None, ge=-180.0, le=180.0)
 
 
 class SecurityFrameInput(BaseModel):
@@ -326,6 +345,10 @@ def triage_counts(
     counts: AerialCountOutput,
     zone_type: ZoneType = "restricted_perimeter",
     baseline: AerialCountOutput | None = None,
+    *,
+    asset_id: str | None = None,
+    target_cmms: TargetCMMS = "SECURITY_VMS",
+    frame_id: str | None = None,
 ) -> IndustrialTriageOutput:
     """Convert structured aerial counts into an industrial incident triage decision."""
     if zone_type not in _ZONE_LABELS:
@@ -336,7 +359,7 @@ def triage_counts(
     findings: list[TriageFinding] = []
     combined_vehicles = counts.vehicle_count + counts.two_wheeler_count
 
-    if zone_type in ("restricted_perimeter", "tank_farm"):
+    if zone_type in ("restricted_perimeter", "tank_farm", "berth_quay"):
         if counts.people_count >= 1:
             findings.append(
                 TriageFinding(
@@ -357,6 +380,49 @@ def triage_counts(
                     summary=(
                         f"{_vehicle_breakdown(counts)} detected inside {zone_label} "
                         "— verify authorization on live feed."
+                    ),
+                    metric_value=combined_vehicles,
+                )
+            )
+    elif zone_type == "container_yard":
+        if counts.people_count >= 1:
+            is_critical_pedestrian = (
+                counts.people_count >= CONTAINER_YARD_PEOPLE_CRITICAL or counts.lighting == "darker"
+            )
+            if is_critical_pedestrian:
+                findings.append(
+                    TriageFinding(
+                        category="perimeter_intrusion",
+                        severity="CRITICAL",
+                        summary=(
+                            f"{_plural(counts.people_count, 'person', 'people')} on foot detected "
+                            f"in active {zone_label} — verify authorization and dispatch port "
+                            "security."
+                        ),
+                        metric_value=counts.people_count,
+                    )
+                )
+            else:
+                findings.append(
+                    TriageFinding(
+                        category="perimeter_intrusion",
+                        severity="ADVISORY",
+                        summary=(
+                            f"{_plural(counts.people_count, 'person', 'people')} on foot detected "
+                            f"in active {zone_label} — verify safety vest and terminal access on "
+                            "live feed."
+                        ),
+                        metric_value=counts.people_count,
+                    )
+                )
+        if combined_vehicles >= CONTAINER_YARD_VEHICLE_ADVISORY:
+            findings.append(
+                TriageFinding(
+                    category="vehicle_activity",
+                    severity="ADVISORY",
+                    summary=(
+                        f"Elevated drayage/vehicle buildup ({_vehicle_breakdown(counts)}) "
+                        f"in {zone_label} — verify yard traffic flow on live feed."
                     ),
                     metric_value=combined_vehicles,
                 )
@@ -459,6 +525,26 @@ def triage_counts(
     else:
         headline = f"No anomalies detected in {zone_label}; routine patrol clear."
 
+    work_orders: list[WorkOrderSuggestion] = []
+    if severity == "CRITICAL":
+        crew = (
+            "Port Security Rapid Response"
+            if zone_type in ("berth_quay", "container_yard")
+            else "Site Security Rapid Response"
+        )
+        work_orders.append(
+            WorkOrderSuggestion(
+                asset_tag=asset_id or zone_type.upper(),
+                defect_code="PERIMETER_INTRUSION",
+                iec_class=None,
+                priority="URGENT",
+                target_cmms=target_cmms,
+                summary=headline,
+                recommended_crew=crew,
+                frame_id=frame_id,
+            )
+        )
+
     return IndustrialTriageOutput(
         severity=severity,
         headline=headline,
@@ -467,6 +553,8 @@ def triage_counts(
         counts=counts,
         change_summary=change_summary,
         limitations_note=_build_limitations_note(counts),
+        work_order=_select_highest_priority_work_order(work_orders),
+        work_orders=work_orders,
     )
 
 
@@ -610,10 +698,128 @@ def triage_solar_thermal(
             )
         )
 
+    work_orders: list[WorkOrderSuggestion] = []
+
+    if data.inverter_offline:
+        work_orders.append(
+            WorkOrderSuggestion(
+                asset_tag=data.asset_id,
+                defect_code="INVERTER_OFFLINE",
+                iec_class=None,
+                priority="URGENT",
+                target_cmms=target_cmms,
+                summary=(
+                    f"Inverter offline on {data.asset_id}; verify AC/DC breakers, inverter fault "
+                    "logs, and restore generation."
+                ),
+                recommended_crew="HV Electrical & Inverter Technician",
+                frame_id=data.frame_id,
+                lat=data.lat,
+                lon=data.lon,
+            )
+        )
+
+    if combiner_overheat and data.combiner_box_temp_c is not None:
+        work_orders.append(
+            WorkOrderSuggestion(
+                asset_tag=data.asset_id,
+                defect_code="COMBINER_BOX_OVERHEAT",
+                iec_class="IEC-62446-3-Class-3",
+                priority="URGENT",
+                target_cmms=target_cmms,
+                summary=(
+                    f"Fire-risk combiner box overheat on {data.asset_id} at "
+                    f"{data.combiner_box_temp_c:.1f}°C (baseline {data.baseline_module_temp_c:.1f}°C); "
+                    "de-energize and inspect DC terminations and fuses."
+                ),
+                recommended_crew="DC Electrical & Fire Safety Crew",
+                frame_id=data.frame_id,
+                lat=data.lat,
+                lon=data.lon,
+            )
+        )
+
+    if string_dropout:
+        work_orders.append(
+            WorkOrderSuggestion(
+                asset_tag=data.asset_id,
+                defect_code="STRING_DROPOUT",
+                iec_class=None,
+                priority="HIGH",
+                target_cmms=target_cmms,
+                summary=(
+                    f"String voltage drop of {data.string_voltage_drop_pct:.1f}% on {data.asset_id}; "
+                    "inspect blown string fuses, open connectors, and module continuity."
+                ),
+                recommended_crew="PV String Electrical Crew",
+                frame_id=data.frame_id,
+                lat=data.lat,
+                lon=data.lon,
+            )
+        )
+
+    if bypass_diode_fault:
+        work_orders.append(
+            WorkOrderSuggestion(
+                asset_tag=data.asset_id,
+                defect_code="BYPASS_DIODE_FAULT",
+                iec_class="IEC-62446-3-Class-3",
+                priority="HIGH",
+                target_cmms=target_cmms,
+                summary=(
+                    f"IEC TS 62446-3 Class 3 thermal defect on {data.asset_id} "
+                    f"(delta-T {delta_t_c:.1f}°C, max cell {data.max_cell_temp_c:.1f}°C); "
+                    "inspect junction box bypass diodes and replace affected module."
+                ),
+                recommended_crew="PV Module Maintenance Crew",
+                frame_id=data.frame_id,
+                lat=data.lat,
+                lon=data.lon,
+            )
+        )
+    elif hot_cell:
+        work_orders.append(
+            WorkOrderSuggestion(
+                asset_tag=data.asset_id,
+                defect_code="HOT_CELL",
+                iec_class="IEC-62446-3-Class-2",
+                priority="MEDIUM",
+                target_cmms=target_cmms,
+                summary=(
+                    f"IEC TS 62446-3 Class 2 hot cell on {data.asset_id} "
+                    f"(delta-T {delta_t_c:.1f}°C, max cell {data.max_cell_temp_c:.1f}°C); "
+                    "inspect for micro-cracks, localized shading, or cell mismatch."
+                ),
+                recommended_crew="PV Thermography & O&M Crew",
+                frame_id=data.frame_id,
+                lat=data.lat,
+                lon=data.lon,
+            )
+        )
+
+    if panel_soiling:
+        work_orders.append(
+            WorkOrderSuggestion(
+                asset_tag=data.asset_id,
+                defect_code="PANEL_SOILING",
+                iec_class=None,
+                priority="LOW",
+                target_cmms=target_cmms,
+                summary=(
+                    f"Uniform soiling detected on {data.asset_id} (index {data.soiling_index:.2f}) "
+                    f"without localized hotspot (delta-T {delta_t_c:.1f}°C); schedule robotic or "
+                    "manual dry-brush wash."
+                ),
+                recommended_crew="Solar Array Cleaning Crew",
+                frame_id=data.frame_id,
+                lat=data.lat,
+                lon=data.lon,
+            )
+        )
+
     fault_class: SolarFaultClass
     severity: IncidentSeverity
     operator_action: SolarOperatorAction
-    work_order: WorkOrderSuggestion | None
     headline: str
 
     if data.inverter_offline:
@@ -621,18 +827,6 @@ def triage_solar_thermal(
         severity = "CRITICAL"
         operator_action = "ISOLATE_AND_DISPATCH_CREW"
         headline = f"CRITICAL inverter offline at {data.asset_id} — isolate and dispatch crew."
-        work_order = WorkOrderSuggestion(
-            asset_tag=data.asset_id,
-            defect_code="INVERTER_OFFLINE",
-            iec_class=None,
-            priority="URGENT",
-            target_cmms=target_cmms,
-            summary=(
-                f"Inverter offline on {data.asset_id}; verify AC/DC breakers, inverter fault logs, "
-                "and restore generation."
-            ),
-            recommended_crew="HV Electrical & Inverter Technician",
-        )
     elif combiner_overheat and data.combiner_box_temp_c is not None:
         fault_class = "COMBINER_BOX_OVERHEAT"
         severity = "CRITICAL"
@@ -640,19 +834,6 @@ def triage_solar_thermal(
         headline = (
             f"CRITICAL combiner box fire risk at {data.asset_id} "
             f"({data.combiner_box_temp_c:.1f}°C) — isolate and dispatch crew."
-        )
-        work_order = WorkOrderSuggestion(
-            asset_tag=data.asset_id,
-            defect_code="COMBINER_BOX_OVERHEAT",
-            iec_class="IEC-62446-3-Class-3",
-            priority="URGENT",
-            target_cmms=target_cmms,
-            summary=(
-                f"Fire-risk combiner box overheat on {data.asset_id} at "
-                f"{data.combiner_box_temp_c:.1f}°C (baseline {data.baseline_module_temp_c:.1f}°C); "
-                "de-energize and inspect DC terminations and fuses."
-            ),
-            recommended_crew="DC Electrical & Fire Safety Crew",
         )
     elif string_dropout:
         fault_class = "STRING_DROPOUT"
@@ -662,18 +843,6 @@ def triage_solar_thermal(
             f"CRITICAL string dropout at {data.asset_id} "
             f"({data.string_voltage_drop_pct:.1f}% voltage drop) — dispatch electrical crew."
         )
-        work_order = WorkOrderSuggestion(
-            asset_tag=data.asset_id,
-            defect_code="STRING_DROPOUT",
-            iec_class=None,
-            priority="HIGH",
-            target_cmms=target_cmms,
-            summary=(
-                f"String voltage drop of {data.string_voltage_drop_pct:.1f}% on {data.asset_id}; "
-                "inspect blown string fuses, open connectors, and module continuity."
-            ),
-            recommended_crew="PV String Electrical Crew",
-        )
     elif bypass_diode_fault:
         fault_class = "BYPASS_DIODE_FAULT"
         severity = "CRITICAL"
@@ -682,38 +851,12 @@ def triage_solar_thermal(
             f"CRITICAL IEC-62446-3-Class-3 bypass diode fault at {data.asset_id} "
             f"(delta-T {delta_t_c:.1f}°C)."
         )
-        work_order = WorkOrderSuggestion(
-            asset_tag=data.asset_id,
-            defect_code="BYPASS_DIODE_FAULT",
-            iec_class="IEC-62446-3-Class-3",
-            priority="HIGH",
-            target_cmms=target_cmms,
-            summary=(
-                f"IEC TS 62446-3 Class 3 thermal defect on {data.asset_id} "
-                f"(delta-T {delta_t_c:.1f}°C, max cell {data.max_cell_temp_c:.1f}°C); "
-                "inspect junction box bypass diodes and replace affected module."
-            ),
-            recommended_crew="PV Module Maintenance Crew",
-        )
     elif hot_cell:
         fault_class = "HOT_CELL"
         severity = "ADVISORY"
         operator_action = "CREATE_CMMS_WORK_ORDER"
         headline = (
             f"ADVISORY IEC-62446-3-Class-2 hot cell at {data.asset_id} (delta-T {delta_t_c:.1f}°C)."
-        )
-        work_order = WorkOrderSuggestion(
-            asset_tag=data.asset_id,
-            defect_code="HOT_CELL",
-            iec_class="IEC-62446-3-Class-2",
-            priority="MEDIUM",
-            target_cmms=target_cmms,
-            summary=(
-                f"IEC TS 62446-3 Class 2 hot cell on {data.asset_id} "
-                f"(delta-T {delta_t_c:.1f}°C, max cell {data.max_cell_temp_c:.1f}°C); "
-                "inspect for micro-cracks, localized shading, or cell mismatch."
-            ),
-            recommended_crew="PV Thermography & O&M Crew",
         )
     elif panel_soiling:
         fault_class = "PANEL_SOILING"
@@ -723,24 +866,10 @@ def triage_solar_thermal(
             f"Uniform dust soiling at {data.asset_id} "
             f"(index {data.soiling_index:.2f}, delta-T {delta_t_c:.1f}°C) — schedule cleaning."
         )
-        work_order = WorkOrderSuggestion(
-            asset_tag=data.asset_id,
-            defect_code="PANEL_SOILING",
-            iec_class=None,
-            priority="LOW",
-            target_cmms=target_cmms,
-            summary=(
-                f"Uniform soiling detected on {data.asset_id} (index {data.soiling_index:.2f}) "
-                f"without localized hotspot (delta-T {delta_t_c:.1f}°C); schedule robotic or "
-                "manual dry-brush wash."
-            ),
-            recommended_crew="Solar Array Cleaning Crew",
-        )
     else:
         fault_class = "NONE"
         severity = "CLEAR"
         operator_action = "LOG_ONLY"
-        work_order = None
         if compliance_valid:
             headline = (
                 f"Solar thermal inspection clear at {data.asset_id} (delta-T {delta_t_c:.1f}°C)."
@@ -760,15 +889,17 @@ def triage_solar_thermal(
                 metric_value=data.irradiance_wm2,
             )
         )
-        if work_order is not None:
-            work_order = work_order.model_copy(
+        work_orders = [
+            wo.model_copy(
                 update={
                     "summary": (
-                        f"{work_order.summary} Re-verify under >= 600 W/m² POA irradiance "
+                        f"{wo.summary} Re-verify under >= 600 W/m² POA irradiance "
                         "for IEC TS 62446-3 warranty compliance."
                     )
                 }
             )
+            for wo in work_orders
+        ]
 
     return SolarThermalTriageOutput(
         standard="IEC TS 62446-3",
@@ -780,7 +911,11 @@ def triage_solar_thermal(
         headline=headline,
         operator_action=operator_action,
         findings=findings,
-        work_order=work_order,
+        work_order=_select_highest_priority_work_order(work_orders),
+        work_orders=work_orders,
+        frame_id=data.frame_id,
+        lat=data.lat,
+        lon=data.lon,
     )
 
 
@@ -823,6 +958,7 @@ def triage_refinery(
                         "verify relief valves, steam assist, and thermal shielding."
                     ),
                     recommended_crew="Refinery Process Safety & Flare Crew",
+                    frame_id=data.frame_id,
                 )
             )
         elif flare_delta >= REFINERY_FLARE_ADVISORY_DELTA_C:
@@ -851,6 +987,7 @@ def triage_refinery(
                         "inspect flare combustion stability."
                     ),
                     recommended_crew="Refinery Process Operations Crew",
+                    frame_id=data.frame_id,
                 )
             )
 
@@ -879,6 +1016,7 @@ def triage_refinery(
                     "manifolds, verify LEL gas levels, and deploy spill containment."
                 ),
                 recommended_crew="Hazmat & Environmental Containment Crew",
+                frame_id=data.frame_id,
             )
         )
 
@@ -907,6 +1045,7 @@ def triage_refinery(
                     "dispatch security."
                 ),
                 recommended_crew="Refinery Site Security Team",
+                frame_id=data.frame_id,
             )
         )
 
@@ -937,6 +1076,11 @@ def triage_refinery(
         lighting="bright",
     )
 
+    ordered_work_orders = sorted(
+        work_orders,
+        key=lambda wo: -_PRIORITY_RANK[wo.priority],
+    )
+
     return IndustrialTriageOutput(
         severity=severity,
         headline=headline,
@@ -948,7 +1092,8 @@ def triage_refinery(
             "Refinery thermal and optical anomaly triage requires confirmation against "
             "calibrated flare pyrometers, fixed LEL gas sensors, and live EO/IR security feeds."
         ),
-        work_order=_select_highest_priority_work_order(work_orders),
+        work_order=_select_highest_priority_work_order(ordered_work_orders),
+        work_orders=ordered_work_orders,
     )
 
 
@@ -970,7 +1115,12 @@ def _build_batch_output(
         if _SEVERITY_RANK[res.severity] > _SEVERITY_RANK[overall_severity]:
             overall_severity = res.severity
 
-    raw_work_orders = [res.work_order for res in frame_results if res.work_order is not None]
+    raw_work_orders: list[WorkOrderSuggestion] = []
+    for res in frame_results:
+        if res.work_orders:
+            raw_work_orders.extend(res.work_orders)
+        elif res.work_order is not None:
+            raw_work_orders.append(res.work_order)
     deduplicated_work_orders = _deduplicate_work_orders(raw_work_orders)
 
     if total_frames == 0:
@@ -1044,21 +1194,10 @@ def aggregate_batch(request: BatchTriageRequest) -> BatchTriageOutput:
             sec_frame.counts,
             zone_type=sec_frame.zone_type,
             baseline=sec_frame.baseline,
+            asset_id=sec_frame.asset_id,
+            target_cmms=security_cmms,
+            frame_id=sec_frame.frame_id,
         )
-        if sec_result.severity == "CRITICAL" and sec_result.work_order is None:
-            sec_result = sec_result.model_copy(
-                update={
-                    "work_order": WorkOrderSuggestion(
-                        asset_tag=sec_frame.asset_id or sec_frame.zone_type.upper(),
-                        defect_code="PERIMETER_INTRUSION",
-                        iec_class=None,
-                        priority="URGENT",
-                        target_cmms=security_cmms,
-                        summary=sec_result.headline,
-                        recommended_crew="Site Security Rapid Response",
-                    )
-                }
-            )
         frame_results.append(sec_result)
 
     for ref_frame in request.refinery_frames:
