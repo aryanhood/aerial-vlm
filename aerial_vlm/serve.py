@@ -3,9 +3,7 @@ from __future__ import annotations
 import hmac
 import io
 import os
-import tempfile
 import threading
-from pathlib import Path
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
@@ -34,6 +32,8 @@ DEFAULT_MODEL_ID = "Qwen/Qwen2-VL-2B-Instruct"
 DEFAULT_MAX_IMAGE_SIDE = 1024
 DEFAULT_MAX_NEW_TOKENS = 128
 DEFAULT_MAX_UPLOAD_MB = 15.0
+DEFAULT_MAX_CONCURRENCY = 1
+DEFAULT_INFERENCE_TIMEOUT_SECONDS = 30.0
 
 
 def _env_str(name: str, default: str) -> str:
@@ -66,12 +66,46 @@ def _env_int(name: str, *, default: int) -> int:
     return int(value.strip())
 
 
+def _env_float(name: str, *, default: float) -> float:
+    value = os.getenv(name)
+    if value is None or not value.strip():
+        return default
+    return float(value.strip())
+
+
 def _max_upload_bytes() -> tuple[float, int]:
     raw = os.getenv("AERIAL_VLM_MAX_UPLOAD_MB")
     max_mb = DEFAULT_MAX_UPLOAD_MB if raw is None or not raw.strip() else float(raw.strip())
     if max_mb <= 0:
         raise ValueError("AERIAL_VLM_MAX_UPLOAD_MB must be positive.")
     return max_mb, max(1, int(max_mb * 1024 * 1024))
+
+
+def _resolve_concurrency_settings(
+    *,
+    max_concurrency: int | None,
+    inference_timeout_seconds: float | None,
+) -> tuple[int, float]:
+    resolved_concurrency = (
+        _env_int("AERIAL_VLM_MAX_CONCURRENCY", default=DEFAULT_MAX_CONCURRENCY)
+        if max_concurrency is None
+        else max_concurrency
+    )
+    if resolved_concurrency <= 0:
+        raise ValueError("AERIAL_VLM_MAX_CONCURRENCY must be positive.")
+
+    resolved_timeout = (
+        _env_float(
+            "AERIAL_VLM_INFERENCE_TIMEOUT_SECONDS",
+            default=DEFAULT_INFERENCE_TIMEOUT_SECONDS,
+        )
+        if inference_timeout_seconds is None
+        else inference_timeout_seconds
+    )
+    if resolved_timeout < 0:
+        raise ValueError("AERIAL_VLM_INFERENCE_TIMEOUT_SECONDS must be non-negative.")
+
+    return resolved_concurrency, resolved_timeout
 
 
 def _load_default_analyzer() -> Analyzer:
@@ -105,10 +139,10 @@ def _verify_api_key(
         raise HTTPException(status_code=401, detail="Invalid or missing API key.")
 
 
-def _validate_image_bytes(payload: bytes) -> None:
+def _validate_image_bytes(payload: bytes) -> Image.Image:
     try:
         with Image.open(io.BytesIO(payload)) as img:
-            img.convert("RGB")
+            return img.convert("RGB")
     except (UnidentifiedImageError, OSError) as exc:
         raise HTTPException(status_code=400, detail="Invalid or corrupt image file.") from exc
 
@@ -151,11 +185,21 @@ def _resolve_triage_inputs(
     return resolved_zone, baseline
 
 
-def create_app(analyzer: Analyzer | None = None) -> FastAPI:
+def create_app(
+    analyzer: Analyzer | None = None,
+    *,
+    max_concurrency: int | None = None,
+    inference_timeout_seconds: float | None = None,
+) -> FastAPI:
     """Create a production FastAPI server around aerial_vlm.tool.analyze_aerial_image."""
     app = FastAPI(title="AerialVLM Inference Service", version="0.1.0")
     cached_analyzer: Analyzer | None = analyzer
     analyzer_lock = threading.Lock()
+    resolved_concurrency, resolved_timeout = _resolve_concurrency_settings(
+        max_concurrency=max_concurrency,
+        inference_timeout_seconds=inference_timeout_seconds,
+    )
+    inference_semaphore = threading.BoundedSemaphore(resolved_concurrency)
 
     def _get_analyzer() -> Analyzer:
         nonlocal cached_analyzer
@@ -165,24 +209,23 @@ def create_app(analyzer: Analyzer | None = None) -> FastAPI:
                     cached_analyzer = _load_default_analyzer()
         return cached_analyzer
 
-    def _analyze_sync(payload: bytes, suffix: str) -> dict[str, Any]:
-        _validate_image_bytes(payload)
+    def _analyze_sync(payload: bytes) -> dict[str, Any]:
+        rgb = _validate_image_bytes(payload)
         current_analyzer = _get_analyzer()
 
-        tmp_path: Path | None = None
+        acquired = inference_semaphore.acquire(timeout=resolved_timeout)
+        if not acquired:
+            raise HTTPException(
+                status_code=503,
+                detail="Inference service is busy; please retry shortly.",
+                headers={"Retry-After": "1"},
+            )
         try:
-            with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
-                tmp.write(payload)
-                tmp_path = Path(tmp.name)
-            try:
-                return analyze_aerial_image(tmp_path, current_analyzer)
-            except (UnidentifiedImageError, OSError) as exc:
-                raise HTTPException(
-                    status_code=400, detail="Invalid or corrupt image file."
-                ) from exc
+            return analyze_aerial_image(rgb, current_analyzer)
+        except (UnidentifiedImageError, OSError) as exc:
+            raise HTTPException(status_code=400, detail="Invalid or corrupt image file.") from exc
         finally:
-            if tmp_path is not None:
-                tmp_path.unlink(missing_ok=True)
+            inference_semaphore.release()
 
     @app.get("/health")
     def health() -> dict[str, Any]:
@@ -215,8 +258,7 @@ def create_app(analyzer: Analyzer | None = None) -> FastAPI:
                 detail=f"Uploaded image exceeds maximum size of {max_mb:g} MB.",
             )
 
-        suffix = Path(file.filename or "frame.jpg").suffix or ".jpg"
-        res = await run_in_threadpool(_analyze_sync, payload, suffix)
+        res = await run_in_threadpool(_analyze_sync, payload)
 
         if not res["ok"]:
             raise HTTPException(status_code=422, detail=res["error"])

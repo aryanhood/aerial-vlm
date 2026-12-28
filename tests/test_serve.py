@@ -1,6 +1,10 @@
 from __future__ import annotations
 
 import io
+import tempfile
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -585,3 +589,278 @@ def test_v2_industrial_endpoints_api_key_auth(monkeypatch: pytest.MonkeyPatch) -
             ).status_code
             == 200
         )
+
+
+def test_analyze_avoids_tempfiles_and_decodes_image_once(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+
+    def _forbid_tempfile(*args: object, **kwargs: object) -> object:
+        raise AssertionError("NamedTemporaryFile must not be called on /v1/analyze")
+
+    monkeypatch.setattr(tempfile, "NamedTemporaryFile", _forbid_tempfile)
+
+    open_calls = 0
+    real_open = Image.open
+
+    def _counting_open(*args: Any, **kwargs: Any) -> Any:
+        nonlocal open_calls
+        open_calls += 1
+        return real_open(*args, **kwargs)
+
+    monkeypatch.setattr(Image, "open", _counting_open)
+
+    received_images: list[Image.Image] = []
+
+    class _RecordingAnalyzer:
+        def analyze(self, image: Image.Image) -> tuple[AerialCountOutput, str]:
+            received_images.append(image)
+            return _OkAnalyzer().analyze(image)
+
+    client = TestClient(create_app(analyzer=_RecordingAnalyzer()))
+    resp = client.post(
+        "/v1/analyze",
+        files={"file": ("frame.png", _png_bytes((40, 24)), "image/png")},
+    )
+    assert resp.status_code == 200
+    assert open_calls == 1
+    assert len(received_images) == 1
+    assert received_images[0].mode == "RGB"
+    assert received_images[0].size == (40, 24)
+
+
+def test_concurrent_inference_serialized_under_gpu_lock(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+
+    state_lock = threading.Lock()
+    in_flight = 0
+    max_in_flight = 0
+    first_entered = threading.Event()
+    total_calls = 0
+
+    class _SlowSerialAnalyzer:
+        def analyze(self, image: Image.Image) -> tuple[AerialCountOutput, str]:
+            nonlocal in_flight, max_in_flight, total_calls
+            with state_lock:
+                in_flight += 1
+                max_in_flight = max(max_in_flight, in_flight)
+                total_calls += 1
+            first_entered.set()
+            try:
+                time.sleep(0.08)
+                return _OkAnalyzer().analyze(image)
+            finally:
+                with state_lock:
+                    in_flight -= 1
+
+    app = create_app(
+        analyzer=_SlowSerialAnalyzer(),
+        max_concurrency=1,
+        inference_timeout_seconds=5.0,
+    )
+    payload = _png_bytes()
+
+    def _call() -> int:
+        with TestClient(app) as c:
+            resp = c.post("/v1/analyze", files={"file": ("frame.png", payload, "image/png")})
+            return resp.status_code
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        fut1 = pool.submit(_call)
+        assert first_entered.wait(timeout=2.0)
+        fut2 = pool.submit(_call)
+        fut3 = pool.submit(_call)
+        statuses = [fut1.result(), fut2.result(), fut3.result()]
+
+    assert statuses == [200, 200, 200]
+    assert total_calls == 3
+    assert max_in_flight == 1
+
+
+def test_saturated_inference_returns_503_backpressure_and_recovers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    monkeypatch.setenv("AERIAL_VLM_MAX_CONCURRENCY", "1")
+    monkeypatch.setenv("AERIAL_VLM_INFERENCE_TIMEOUT_SECONDS", "0.05")
+
+    entered = threading.Event()
+    release = threading.Event()
+
+    class _BlockingAnalyzer:
+        def analyze(self, image: Image.Image) -> tuple[AerialCountOutput, str]:
+            entered.set()
+            release.wait(timeout=5.0)
+            return _OkAnalyzer().analyze(image)
+
+    app = create_app(analyzer=_BlockingAnalyzer())
+    payload = _png_bytes()
+
+    def _first_call() -> int:
+        with TestClient(app) as c:
+            return c.post(
+                "/v1/analyze",
+                files={"file": ("frame.png", payload, "image/png")},
+            ).status_code
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        first_future = pool.submit(_first_call)
+        assert entered.wait(timeout=2.0)
+
+        with TestClient(app) as busy_client:
+            busy_analyze = busy_client.post(
+                "/v1/analyze",
+                files={"file": ("frame.png", payload, "image/png")},
+            )
+            assert busy_analyze.status_code == 503
+            assert busy_analyze.headers.get("retry-after") == "1"
+            assert "busy" in busy_analyze.json()["detail"].lower()
+
+            busy_triage = busy_client.post(
+                "/v1/triage",
+                files={"file": ("frame.png", payload, "image/png")},
+            )
+            assert busy_triage.status_code == 503
+
+        release.set()
+        assert first_future.result() == 200
+
+    # Slot is released cleanly after completion; next request succeeds.
+    with TestClient(app) as client:
+        recovered = client.post(
+            "/v1/analyze",
+            files={"file": ("frame.png", payload, "image/png")},
+        )
+        assert recovered.status_code == 200
+
+    with pytest.raises(ValueError, match="AERIAL_VLM_MAX_CONCURRENCY"):
+        create_app(analyzer=_OkAnalyzer(), max_concurrency=0)
+    with pytest.raises(ValueError, match="AERIAL_VLM_INFERENCE_TIMEOUT_SECONDS"):
+        create_app(analyzer=_OkAnalyzer(), inference_timeout_seconds=-1.0)
+
+
+def test_triage_critical_work_order_and_port_zones_on_api(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    app = create_app(analyzer=_OkAnalyzer())
+    client = TestClient(app)
+
+    # OpenAPI exposes maritime/port zone types on /v1/triage.
+    triage_post = app.openapi()["paths"]["/v1/triage"]["post"]
+    zone_param = next(p for p in triage_post["parameters"] if p["name"] == "zone_type")
+    zone_enum = next(item["enum"] for item in zone_param["schema"]["anyOf"] if "enum" in item)
+    assert "berth_quay" in zone_enum
+    assert "container_yard" in zone_enum
+
+    # Single-frame CRITICAL triage populates work_order and work_orders.
+    crit = client.post(
+        "/v1/triage",
+        params={"zone_type": "berth_quay"},
+        files={"file": ("berth.png", _png_bytes(), "image/png")},
+    )
+    assert crit.status_code == 200
+    body = crit.json()
+    assert body["severity"] == "CRITICAL"
+    assert body["operator_action"] == "DISPATCH_SECURITY"
+    assert body["work_order"] is not None
+    assert body["work_order"]["asset_tag"] == "BERTH_QUAY"
+    assert body["work_order"]["defect_code"] == "PERIMETER_INTRUSION"
+    assert body["work_order"]["priority"] == "URGENT"
+    assert body["work_order"]["target_cmms"] == "SECURITY_VMS"
+    assert body["work_order"]["recommended_crew"] == "Port Security Rapid Response"
+    assert body["work_orders"] == [body["work_order"]]
+
+    # Container yard with 3 people escalates to CRITICAL via form parameter.
+    yard_crit = client.post(
+        "/v1/triage",
+        data={"zone_type": "container_yard"},
+        files={"file": ("yard.png", _png_bytes(), "image/png")},
+    )
+    assert yard_crit.status_code == 200
+    yard_body = yard_crit.json()
+    assert yard_body["severity"] == "CRITICAL"
+    assert yard_body["work_order"]["asset_tag"] == "CONTAINER_YARD"
+    assert len(yard_body["work_orders"]) == 1
+
+    # Container yard with 1 person in bright light is ADVISORY with no work_order.
+    single_person_client = TestClient(
+        create_app(
+            analyzer=_CountingAnalyzer(
+                AerialCountOutput(
+                    people_count=1,
+                    vehicle_count=2,
+                    two_wheeler_count=0,
+                    total_objects=3,
+                    lighting="bright",
+                )
+            )
+        )
+    )
+    yard_adv = single_person_client.post(
+        "/v1/triage",
+        params={"zone_type": "container_yard"},
+        files={"file": ("yard_one.png", _png_bytes(), "image/png")},
+    )
+    assert yard_adv.status_code == 200
+    assert yard_adv.json()["severity"] == "ADVISORY"
+    assert yard_adv.json()["work_order"] is None
+    assert yard_adv.json()["work_orders"] == []
+
+
+def test_v2_endpoints_return_multiple_work_orders_and_provenance(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("AERIAL_VLM_API_KEY", raising=False)
+    client = TestClient(create_app())
+
+    solar_resp = client.post(
+        "/v1/triage/solar",
+        json={
+            "asset_id": "BLOCK-B04-CB-02",
+            "max_cell_temp_c": 62.0,
+            "baseline_module_temp_c": 50.0,
+            "combiner_box_temp_c": 82.0,
+            "string_voltage_drop_pct": 25.0,
+            "irradiance_wm2": 820.0,
+            "frame_id": "wp-042",
+            "lat": 24.4539,
+            "lon": 54.3773,
+        },
+    )
+    assert solar_resp.status_code == 200
+    solar_body = solar_resp.json()
+    assert solar_body["frame_id"] == "wp-042"
+    assert solar_body["lat"] == 24.4539
+    assert solar_body["lon"] == 54.3773
+    assert solar_body["work_order"]["defect_code"] == "COMBINER_BOX_OVERHEAT"
+    assert [wo["defect_code"] for wo in solar_body["work_orders"]] == [
+        "COMBINER_BOX_OVERHEAT",
+        "STRING_DROPOUT",
+        "HOT_CELL",
+    ]
+    for wo in solar_body["work_orders"]:
+        assert wo["frame_id"] == "wp-042"
+        assert wo["lat"] == 24.4539
+        assert wo["lon"] == 54.3773
+
+    ref_resp = client.post(
+        "/v1/triage/refinery",
+        json={
+            "asset_id": "TANK-FARM-09",
+            "containment_sheen_detected": True,
+            "perimeter_people_count": 2,
+            "frame_id": "ref-09",
+        },
+    )
+    assert ref_resp.status_code == 200
+    ref_body = ref_resp.json()
+    assert ref_body["work_order"]["defect_code"] == "CONTAINMENT_LEAK"
+    assert [wo["defect_code"] for wo in ref_body["work_orders"]] == [
+        "CONTAINMENT_LEAK",
+        "RESTRICTED_INTRUSION",
+    ]
+    assert all(wo["frame_id"] == "ref-09" for wo in ref_body["work_orders"])

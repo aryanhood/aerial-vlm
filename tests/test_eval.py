@@ -108,3 +108,85 @@ def test_real_manifest_has_36_images() -> None:
         "darker_sparse": 9,
         "darker_crowded": 9,
     }
+
+
+def test_lighting_consistency_and_restricted_perimeter_triage_metrics() -> None:
+    items = [
+        _item("tp1.jpg", "bright_sparse", 2, 1, 0),  # gt intrusion=True, bright
+        _item("tp2.jpg", "darker_crowded", 5, 10, 2),  # gt intrusion=True, darker
+        _item("fp1.jpg", "bright_sparse", 0, 4, 0),  # gt intrusion=False, bright
+        _item("fn1.jpg", "darker_sparse", 3, 2, 0),  # gt intrusion=True, darker
+        _item("tn1.jpg", "bright_crowded", 0, 25, 5),  # gt intrusion=False, bright
+        _item("bad.jpg", "darker_sparse", 1, 1, 0),  # invalid JSON
+    ]
+
+    inconsistent_json = json.dumps(
+        {
+            "people_count": 5,
+            "vehicle_count": 10,
+            "two_wheeler_count": 2,
+            "total_objects": 20,  # sum is 17 != 20
+            "lighting": "bright",  # wrong lighting for darker_crowded
+        }
+    )
+
+    rows = [
+        score_sample(items[0], _valid_json(1, 1, 0, "bright"), 100.0),  # TP, light OK, sum OK
+        score_sample(items[1], inconsistent_json, 200.0),  # TP, light BAD, sum BAD
+        score_sample(items[2], _valid_json(1, 4, 0, "bright"), 150.0),  # FP, light OK, sum OK
+        score_sample(items[3], _valid_json(0, 2, 0, "darker"), 120.0),  # FN, light OK, sum OK
+        score_sample(items[4], _valid_json(0, 25, 5, "uncertain"), 130.0),  # TN, light BAD, sum OK
+        score_sample(items[5], "{broken", 90.0),  # invalid JSON
+    ]
+
+    assert rows[0]["metrics"]["lighting_match"] is True
+    assert rows[0]["metrics"]["sum_consistent"] is True
+    assert rows[0]["metrics"]["gt_intrusion"] is True
+    assert rows[0]["metrics"]["pred_intrusion"] is True
+
+    assert rows[1]["metrics"]["lighting_match"] is False
+    assert rows[1]["metrics"]["sum_consistent"] is False
+    assert rows[2]["metrics"]["gt_intrusion"] is False
+    assert rows[2]["metrics"]["pred_intrusion"] is True
+    assert rows[3]["metrics"]["gt_intrusion"] is True
+    assert rows[3]["metrics"]["pred_intrusion"] is False
+    assert rows[4]["metrics"]["lighting_match"] is False
+    assert rows[4]["metrics"]["gt_intrusion"] is False
+    assert rows[4]["metrics"]["pred_intrusion"] is False
+
+    summary = summarize_rows(rows, model_label="EvalV2")
+    ov = summary["overall"]
+    # 3 of 5 valid rows matched lighting -> 60.0%
+    assert ov["lighting_accuracy_pct"] == 60.0
+    # 4 of 5 valid rows were sum-consistent -> 80.0%
+    assert ov["sum_consistent_rate_pct"] == 80.0
+    # TP=2, FP=1, FN=1, TN=1 -> precision=2/3, recall=2/3, f1=2/3
+    assert ov["restricted_perimeter_counts"] == {"tp": 2, "fp": 1, "fn": 1, "tn": 1}
+    assert ov["restricted_perimeter_precision"] == 0.6667
+    assert ov["restricted_perimeter_recall"] == 0.6667
+    assert ov["restricted_perimeter_f1"] == 0.6667
+
+    # Slice-level check: bright_crowded has only TN (no positives) -> precision/recall/f1 are None.
+    bc = summary["by_slice"]["bright_crowded"]
+    assert bc["lighting_accuracy_pct"] == 0.0
+    assert bc["sum_consistent_rate_pct"] == 100.0
+    assert bc["restricted_perimeter_counts"] == {"tp": 0, "fp": 0, "fn": 0, "tn": 1}
+    assert bc["restricted_perimeter_precision"] is None
+    assert bc["restricted_perimeter_recall"] is None
+    assert bc["restricted_perimeter_f1"] is None
+
+    # Slice-level check: darker_sparse has 1 FN + 1 invalid -> precision=0.0, recall=0.0, f1=0.0.
+    ds = summary["by_slice"]["darker_sparse"]
+    assert ds["restricted_perimeter_counts"] == {"tp": 0, "fp": 0, "fn": 1, "tn": 0}
+    assert ds["restricted_perimeter_precision"] == 0.0
+    assert ds["restricted_perimeter_recall"] == 0.0
+    assert ds["restricted_perimeter_f1"] == 0.0
+
+    # Empty summary leaves new rates/metrics as None.
+    empty = summarize_rows([], model_label="Empty")["overall"]
+    assert empty["lighting_accuracy_pct"] is None
+    assert empty["sum_consistent_rate_pct"] is None
+    assert empty["restricted_perimeter_precision"] is None
+    assert empty["restricted_perimeter_recall"] is None
+    assert empty["restricted_perimeter_f1"] is None
+    assert empty["restricted_perimeter_counts"] == {"tp": 0, "fp": 0, "fn": 0, "tn": 0}

@@ -34,18 +34,24 @@ class Analyzer(Protocol):
     def analyze(self, image: Image.Image) -> tuple[AerialCountOutput, str]: ...
 
 
-def analyze_aerial_image(image_path: str | Path, analyzer: Analyzer) -> dict[str, Any]:
-    """Agent-tool wrapper: image path -> validated JSON dict (no silent JSON repair)."""
-    path = Path(image_path)
-    if not path.is_file():
-        raise FileNotFoundError(f"Image not found: {path}")
-
+def analyze_aerial_image(
+    image_path: str | Path | Image.Image,
+    analyzer: Analyzer,
+) -> dict[str, Any]:
+    """Agent-tool wrapper: image path or PIL Image -> validated JSON dict (no silent JSON repair)."""
     t0 = time.perf_counter()
-    try:
-        with Image.open(path) as img:
-            rgb = img.convert("RGB")
-    except (UnidentifiedImageError, OSError) as exc:
-        raise UnidentifiedImageError(f"Invalid or corrupt image file: {path}") from exc
+    if isinstance(image_path, Image.Image):
+        rgb = image_path if image_path.mode == "RGB" else image_path.convert("RGB")
+    else:
+        path = Path(image_path)
+        if not path.is_file():
+            raise FileNotFoundError(f"Image not found: {path}")
+
+        try:
+            with Image.open(path) as img:
+                rgb = img.convert("RGB")
+        except (UnidentifiedImageError, OSError) as exc:
+            raise UnidentifiedImageError(f"Invalid or corrupt image file: {path}") from exc
 
     try:
         output, raw_text = analyzer.analyze(rgb)

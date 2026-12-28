@@ -35,3 +35,65 @@ jobs:
 
       - name: Run pytest
         run: pytest -v
+
+      - name: FastAPI /health smoke check (uvicorn)
+        run: |
+          uvicorn aerial_vlm.serve:app --host 127.0.0.1 --port 8001 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          python - <<'PY'
+          import json
+          import time
+          import urllib.request
+
+          url = "http://127.0.0.1:8001/health"
+          last_err = None
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen(url, timeout=2) as resp:
+                      assert resp.status == 200, f"Unexpected status: {resp.status}"
+                      body = json.loads(resp.read().decode("utf-8"))
+                      assert body["status"] == "ok", f"Unexpected body: {body}"
+                      assert body["model_loaded"] is False, f"Expected lazy model load: {body}"
+                      print("Smoke check passed:", body)
+                      break
+              except Exception as exc:
+                  last_err = exc
+                  time.sleep(0.5)
+          else:
+              raise SystemExit(f"Health smoke check failed: {last_err}")
+          PY
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build lightweight CPU serve image
+        run: docker build --build-arg INSTALL_ML=false -t aerial-vlm:ci-smoke .
+
+      - name: Smoke-test container /health endpoint
+        run: |
+          docker run -d --name aerial-vlm-smoke -p 127.0.0.1:8001:8001 aerial-vlm:ci-smoke
+          trap "docker rm -f aerial-vlm-smoke >/dev/null 2>&1 || true" EXIT
+          python3 - <<'PY'
+          import json
+          import time
+          import urllib.request
+
+          url = "http://127.0.0.1:8001/health"
+          last_err = None
+          for _ in range(30):
+              try:
+                  with urllib.request.urlopen(url, timeout=2) as resp:
+                      assert resp.status == 200, f"Unexpected status: {resp.status}"
+                      body = json.loads(resp.read().decode("utf-8"))
+                      assert body["status"] == "ok", f"Unexpected body: {body}"
+                      print("Docker smoke check passed:", body)
+                      break
+              except Exception as exc:
+                  last_err = exc
+                  time.sleep(0.5)
+          else:
+              raise SystemExit(f"Docker health smoke check failed: {last_err}")
+          PY
