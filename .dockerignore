@@ -17,6 +17,7 @@ data/
 checkpoints/
 notebooks/
 results/
+assets/
 tests/
 *.pt
 *.pth
